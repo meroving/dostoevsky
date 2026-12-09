@@ -237,8 +237,36 @@ pub fn snippet(s: &Searchable, spot: &Spot) -> Snippet {
     let before = before.rsplit('\n').next().unwrap_or_default().to_string();
     let after = after.split('\n').next().unwrap_or_default().to_string();
     let lead = if start > 0 && before.chars().count() == LEAD { "…" } else { "" };
-    let at = lead.len() + before.len();
-    Snippet { kind, text: format!("{lead}{before}{found}{after}"), hit: at..at + found.len() }
+    let mut body = format!("{before}{found}{after}");
+    let mut hit = before.len()..before.len() + found.len();
+    // The page draws a mark. A result that starts at the line does too.
+    if lead.is_empty() {
+        if let Some(shown) = task_line_shown(&body) {
+            if let Some(m) = english::task_marker(&body) {
+                let new_end = shown.len() - body[m.end..].len();
+                let shift = |i: usize| if i >= m.end { i - m.end + new_end } else { i.min(new_end) };
+                hit = shift(hit.start)..shift(hit.end);
+                body = shown;
+            }
+        }
+    }
+    let at = lead.len();
+    Snippet { kind, text: format!("{lead}{body}"), hit: at + hit.start..at + hit.end }
+}
+
+/// A task line as the page shows it: `• words`, `× words`, or `1. • words`.
+fn task_line_shown(line: &str) -> Option<String> {
+    let m = english::task_marker(line)?;
+    let done = english::task_done(line) == Some(true);
+    let mark = if done { "×" } else { "•" };
+    let bullet = line.as_bytes().get(m.start).is_some_and(|c| matches!(c, b'-' | b'*' | b'+'));
+    let head = if bullet {
+        format!("{mark} ")
+    } else {
+        let brackets = line[m.clone()].find('[')?;
+        format!("{}{mark} ", &line[m.start..m.start + brackets])
+    };
+    Some(format!("{}{head}{}", &line[..m.start], &line[m.end..]))
 }
 
 /// Reads from disk what isn't live; run off the UI thread.
@@ -862,7 +890,7 @@ impl FindBar {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_matches, spots, FindOptions, Searchable, Spot};
+    use super::{find_matches, snippet, spots, FindOptions, Searchable, Spot};
 
     fn find_all(text: &str, q: &str) -> Vec<std::ops::Range<usize>> {
         find_matches(text, q, false, false)
@@ -904,5 +932,18 @@ mod tests {
         );
         let o = FindOptions { ghosts: false, alternatives: false, drawer: false, ..Default::default() };
         assert_eq!(spots(&s, "one", &o), vec![Spot::Page(0..3)]);
+    }
+
+    #[test]
+    fn a_task_result_shows_the_mark() {
+        let page = "- [ ] Call the landlord\n1. [x] Write home\n- a note\n";
+        let s = Searchable { page: page.into(), ..Default::default() };
+        let call = snippet(&s, &Spot::Page(page.find("Call").unwrap()..page.find("Call").unwrap() + "Call".len()));
+        assert!(call.text.starts_with("• Call the landlord"), "{}", call.text);
+        assert_eq!(&call.text[call.hit.clone()], "Call");
+        let write = snippet(&s, &Spot::Page(page.find("Write").unwrap()..page.find("Write").unwrap() + "Write".len()));
+        assert!(write.text.starts_with("1. × Write"), "{}", write.text);
+        assert_eq!(&write.text[write.hit.clone()], "Write");
+        assert!(!call.text.contains('[') && !write.text.contains('['));
     }
 }

@@ -134,7 +134,10 @@ fn task_words_line_up_with_list_words() {
     let mut ui = Ui::open("- note\n- [ ] task\n2. second\n2. [ ] third\n");
     let x = |ui: &Ui, word: &str| f32::from(ui.point_for(words_of(ui, word)).x);
     assert!((x(&ui, "note") - x(&ui, "task")).abs() < 1.0, "a bullet task shares the note's edge");
-    assert!((x(&ui, "second") - x(&ui, "third")).abs() < 1.0, "an ordered task shares its note's edge");
+    let (note, task) = (x(&ui, "second"), x(&ui, "third"));
+    assert!(task - note > 4.0, "an ordered task leaves room after its number: {note} {task}");
+    let mark = f32::from(mark_at(&ui, "third").x);
+    assert!(note + 1.0 < mark && mark < task, "the mark sits between the number and the words: {note} {mark} {task}");
     let before = x(&ui, "task");
     ui.caret_at(words_of(&ui, "task"));
     assert!((before - x(&ui, "task")).abs() < 0.5, "the caret does not show the marker");
@@ -210,6 +213,52 @@ fn a_journal_counts_open_tasks_and_the_total_finds_them() {
     assert!(ui.text().contains("[ ]"), "find walks to an open task: {}", ui.text());
     ui.type_text("z");
     assert!(!ui.read(|ws, cx| ws.find.as_ref().unwrap().read(cx).opts.open_tasks), "typing is an ordinary search");
+}
+
+#[test]
+fn a_line_that_ends_on_the_bracket_is_a_task() {
+    let mut ui = Ui::open("- [ ]\n1. [ ]\n- [ ]word\n");
+    let marks = ui.read(|ws, cx| {
+        let layout = ws.page.read(cx).layout.as_ref().unwrap();
+        (0..3).map(|l| layout.mark(l).is_some()).collect::<Vec<_>>()
+    });
+    assert_eq!(marks, vec![true, true, false]);
+    ui.caret_at(0);
+    ui.keys("cmd-enter");
+    assert_eq!(ui.text().lines().next(), Some("- [x]"), "{}", ui.text());
+}
+
+#[test]
+fn a_cut_task_leaves_the_open_count() {
+    let d = TempDir::new("task-cut");
+    let today = crate::project::Day::today();
+    d.file(&today.file_name(), "- [ ] Call\n- [ ] Stay\n");
+    d.file("2020-01-01.md", "- [ ] Old\n");
+    crate::project::write_settings(
+        &d.0,
+        &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Off), look: Default::default() },
+    )
+    .unwrap();
+    let mut ui = Ui::open_folder(&d.0);
+    ui.draw();
+    assert_eq!(ui.element(format!("open-{}", today.file_name())).label(), Some("2"));
+    assert_eq!(ui.element("project-open").label(), Some("3 open"));
+    ui.select_text("- [ ] Call");
+    ui.keys("cmd-/");
+    assert_eq!(ui.element(format!("open-{}", today.file_name())).label(), Some("1"), "a cut task is not open");
+    assert_eq!(ui.element("project-open").label(), Some("2 open"));
+}
+
+#[test]
+fn private_mode_keeps_the_task_mark() {
+    let mut ui = Ui::open("- note\n- [ ] Call\n");
+    ui.set_prefs(|p| p.private_mode = true);
+    ui.draw();
+    let (note, task) = ui.read(|ws, cx| {
+        let layout = ws.page.read(cx).layout.as_ref().unwrap();
+        (layout.mark(0).is_none(), layout.mark(1).is_some())
+    });
+    assert!(note && task, "the mark is laid out while the words are hidden");
 }
 
 #[test]

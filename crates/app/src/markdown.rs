@@ -325,7 +325,9 @@ mod tests {
             assert_eq!(style.spans[0].0, line.len() - line.trim_start().len()..prefix, "{line}");
         }
         assert_eq!(style_line("[ ] not a task").kind, BlockKind::Paragraph);
-        assert_eq!(style_line("- [ ]").kind, BlockKind::List);
+        assert_eq!(style_line("- [ ]").kind, BlockKind::Task { done: false });
+        assert_eq!(style_line("- [ ]").hidden_prefix, 5);
+        assert_eq!(style_line("- [ ]word").kind, BlockKind::List);
     }
 
     /// ED-3

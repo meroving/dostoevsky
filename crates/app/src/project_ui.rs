@@ -1767,7 +1767,9 @@ impl Workspace {
         let m = self.model.read(cx);
         let current = m.path.clone();
         let live_words = m.counts(None).words;
-        let live_open = english::open_task_count(&m.doc.text());
+        // The same clean text the other days are counted from. A cut still shows on the page,
+        // and it is not an open task.
+        let live_open = english::open_task_count(&m.doc.clean_text());
         let live = current.as_deref().map(|q| (q, live_words));
         let live_tasks = current.as_deref().map(|q| (q, live_open));
         let today = Day::today();

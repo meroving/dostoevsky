@@ -175,21 +175,45 @@ struct ShapedLine {
     /// Bytes of the source line that weren't shaped: a task's `[ ] `, so its words stand
     /// where a list item's do. `rows` stay in source bytes; the layout's own indices are shaped.
     skip: Option<Range<usize>>,
+    /// Spaces shaped in place of an ordered task's brackets, so the mark has a slot after the
+    /// number (`1. • words`). A bullet's mark sits on the dash, which already has a width.
+    pad: usize,
+}
+
+/// A source byte's place in the shaped line. Bytes inside the brackets collapse to the gap's start.
+fn shaped_index(byte: usize, skip: Option<&Range<usize>>, pad: usize) -> usize {
+    match skip {
+        Some(s) if byte >= s.end => byte - s.len() + pad,
+        Some(s) if byte > s.start => s.start,
+        _ => byte,
+    }
+}
+
+/// A shaped byte's place in the source. The gap after a number is the space before the brackets,
+/// so a click there is still inside the marker and the caret goes on to the words.
+fn source_index(byte: usize, skip: Option<&Range<usize>>, pad: usize) -> usize {
+    match skip {
+        Some(s) if byte >= s.start && byte < s.start + pad => s.start.saturating_sub(1),
+        Some(s) if byte >= s.start => byte + s.len() - pad,
+        _ => byte,
+    }
 }
 
 impl ShapedLine {
     fn to_shaped(&self, byte: usize) -> usize {
-        match &self.skip {
-            Some(s) if byte >= s.end => byte - s.len(),
-            Some(s) if byte > s.start => s.start,
-            _ => byte,
-        }
+        shaped_index(byte, self.skip.as_ref(), self.pad)
     }
 
-    /// The shaped byte's place in the source: one at the skip's start is the words' start.
     fn to_source(&self, byte: usize) -> usize {
-        self.skip.as_ref().map_or(byte, |s| if byte >= s.start { byte + s.len() } else { byte })
+        source_index(byte, self.skip.as_ref(), self.pad)
     }
+}
+
+/// The `[ ] ` or `[x]` of a task line, in bytes. The trailing space is part of it when the line has one.
+fn task_brackets(line: &str, hidden_prefix: usize) -> Range<usize> {
+    let end = hidden_prefix.min(line.len());
+    let start = line[..end].rfind('[').unwrap_or(0);
+    start..end
 }
 
 /// What Zen writing keeps bright, before layout places it.
@@ -472,8 +496,8 @@ impl Layout {
         idx.lines[b.line].char_start + s[..byte.min(s.len())].chars().count()
     }
 
-    /// A task line's mark: in its list marker's slot on the first row, centred where the dash was
-    /// (a bullet marker) or in the space after a number.
+    /// A task line's mark: in its list marker's slot on the first row, centred where the dash was,
+    /// or in the first space left after a number.
     pub(crate) fn mark(&self, line: usize) -> Option<TaskMark> {
         let b = self.line_box(line).filter(|b| !b.gap)?;
         let sh = &b.shaped;
@@ -483,13 +507,16 @@ impl Layout {
         let indent = s.len() - trimmed.len();
         let left = self.origin.x + b.shift(0);
         let top = self.origin.y + b.y;
-        let slot = x_at(sh, skip.start) - x_at(sh, 0);
         let bullet = trimmed.as_bytes().first().is_some_and(|c| matches!(c, b'-' | b'*' | b'+'));
         let x = if bullet {
             let first = indent + trimmed.chars().next().map_or(1, char::len_utf8);
             left + (x_at(sh, first) - x_at(sh, indent)) / 2.
         } else {
-            left + slot - (x_at(sh, skip.start) - x_at(sh, skip.start - 1)) / 2.
+            // The first of the two spaces shaped after the number.
+            let g = sh.to_shaped(skip.start);
+            let ul = &sh.wrapped.unwrapped_layout;
+            let x1 = ul.x_for_index((g + 1).min(ul.len));
+            left + (ul.x_for_index(g) + x1) / 2.
         };
         let ul = &sh.wrapped.unwrapped_layout;
         let baseline = (self.line_height - ul.ascent - ul.descent) / 2. + ul.ascent;
@@ -2097,8 +2124,11 @@ impl TextView {
         }
         let l = self.index.line_of(c);
         let style = self.styles.get(l)?;
-        (self.words_start(l) == Some(c))
-            .then(|| self.index.lines[l].char_start + self.index.line_str(l)[..style.hidden_prefix - 4].chars().count())
+        (self.words_start(l) == Some(c)).then(|| {
+            let s = self.index.line_str(l);
+            let from = task_brackets(s, style.hidden_prefix).start;
+            self.index.lines[l].char_start + s[..from].chars().count()
+        })
     }
 
     /// Where ⌫ at `c` deletes from to join its paragraph to the one before (an empty one too).
@@ -2451,7 +2481,7 @@ impl TextView {
             let s = idx.line_str(l);
             let chars = |bytes: usize| s[..bytes].chars().count();
             match style.kind {
-                BlockKind::Task { done } => lines.push((l, Some(done), info.char_start + chars(style.hidden_prefix - 3))),
+                BlockKind::Task { done } => lines.push((l, Some(done), info.char_start + chars(task_brackets(s, style.hidden_prefix).start + 1))),
                 BlockKind::List => lines.push((l, None, info.char_start + chars(style.spans[0].0.end))),
                 BlockKind::Paragraph => lines.push((l, None, info.char_start + chars(s.len() - s.trim_start().len()))),
                 BlockKind::Blank if single => lines.push((l, None, info.char_start)),
@@ -3640,12 +3670,14 @@ impl TextView {
                 BlockKind::Task { done } => Some(done),
                 _ => None,
             };
-            // A task's `[ ] ` is never shaped, so its words stand where a list item's do; the
-            // mark is drawn in the list marker's place (`Layout::mark_bounds`).
-            let skip = task.map(|_| style.hidden_prefix - 4..style.hidden_prefix);
+            // A task's `[ ] ` is never shaped, so a bullet's words stand where a note's do and
+            // the mark is drawn on the dash. An ordered task shapes two spaces there instead,
+            // and the mark sits in the first (`1. • words`).
+            let skip = task.map(|_| task_brackets(s, style.hidden_prefix));
             let bullet = task.is_some() && s.trim_start().as_bytes().first().is_some_and(|c| matches!(c, b'-' | b'*' | b'+'));
-            let to_sh = |b: usize| skip.as_ref().map_or(b, |r| if b >= r.end { b - r.len() } else if b > r.start { r.start } else { b });
-            let to_src = |b: usize| skip.as_ref().map_or(b, |r| if b >= r.start { b + r.len() } else { b });
+            let pad = usize::from(task.is_some() && !bullet) * 2;
+            let to_sh = |b: usize| shaped_index(b, skip.as_ref(), pad);
+            let to_src = |b: usize| source_index(b, skip.as_ref(), pad);
             let hide = skip.is_none() && style.hidden_prefix > 0 && !(focused_page && caret_line == li);
             let level = match style.kind {
                 BlockKind::Heading(l) if hand_headings => Some(l),
@@ -3694,6 +3726,7 @@ impl TextView {
             let mut runs = Vec::new();
             let mut key = std::hash::DefaultHasher::new();
             s.hash(&mut key);
+            pad.hash(&mut key);
             for w in cuts.windows(2) {
                 let (a, b) = (w[0], w[1]);
                 if a >= b {
@@ -3800,6 +3833,7 @@ impl TextView {
                 // The shaper gives a tab no width: a space (one byte, so offsets hold) shows the split.
                 let flat = s.replace('\t', " ");
                 let text: SharedString = match &skip {
+                    Some(r) if pad > 0 => format!("{}{}{}", &flat[..r.start], " ".repeat(pad), &flat[r.end..]),
                     Some(r) => format!("{}{}", &flat[..r.start], &flat[r.end..]),
                     None => flat,
                 }
@@ -3848,7 +3882,7 @@ impl TextView {
                     })
                     .collect();
                 let colors = runs.iter().map(|r| (r.len, r.color)).collect();
-                Rc::new(ShapedLine { wrapped, rows, hyphens, colors, skip: skip.clone() })
+                Rc::new(ShapedLine { wrapped, rows, hyphens, colors, skip: skip.clone(), pad })
             };
             used.insert(k, shaped.clone());
             let rows = shaped.rows.len().max(1);
@@ -4294,11 +4328,10 @@ impl Element for PageElement {
                     }
                     None => paint_line_text(&layout, b, window, cx),
                 }
-                // A task's mark, in its list marker's place.
-                if private.is_none() {
-                    if let Some(mark) = layout.mark(b.line) {
-                        paint_task_mark(&mark, matches!(b.kind, BlockKind::Task { done: true }), hovered_task == Some(b.line), b.alpha_at(0), window);
-                    }
+                // A task's mark, in its list marker's place. Private mode hides the dash, so the
+                // mark is what shows that the line is a task.
+                if let Some(mark) = layout.mark(b.line) {
+                    paint_task_mark(&mark, matches!(b.kind, BlockKind::Task { done: true }), hovered_task == Some(b.line), b.alpha_at(0), window);
                 }
             }
 

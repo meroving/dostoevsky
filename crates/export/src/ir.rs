@@ -371,6 +371,10 @@ mod tests {
             assert_eq!(inlines[0], Inline::TaskMarker(done));
             assert_eq!(task_done(inlines), Some(done));
         }
+        let empty = parse("- [ ]\n", &[]);
+        let Block::List { items, .. } = &empty[0] else { panic!("{empty:?}") };
+        let Block::Paragraph(inlines) = &items[0][0] else { panic!("{empty:?}") };
+        assert_eq!(inlines.first(), Some(&Inline::TaskMarker(false)));
     }
 
     #[test]

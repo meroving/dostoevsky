@@ -6,7 +6,8 @@ pub fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '\'' | '’' | '-')
 }
 
-/// The whole task marker after any indentation, including its trailing space.
+/// The whole task marker after any indentation, including its trailing space when the line has one.
+/// A line that ends on the bracket (`- [ ]`, as an editor that trims the line will write) is a task too.
 pub fn task_marker(line: &str) -> Option<Range<usize>> {
     let indent = line.len() - line.trim_start().len();
     let rest = &line[indent..];
@@ -21,10 +22,19 @@ pub fn task_marker(line: &str) -> Option<Range<usize>> {
             digits + 2
         }
     };
-    match b.get(list..list + 4) {
-        Some([b'[', b' ' | b'x' | b'X', b']', b' ']) => Some(indent..indent + list + 4),
-        _ => None,
+    let tail = b.get(list..)?;
+    if tail.len() < 3 || tail[0] != b'[' || !matches!(tail[1], b' ' | b'x' | b'X') || tail[2] != b']' {
+        return None;
     }
+    // The space belongs to the marker. Anything else after the bracket is words, so `- [ ]word` is a note.
+    let end = if tail.get(3) == Some(&b' ') {
+        list + 4
+    } else if tail.len() == 3 {
+        list + 3
+    } else {
+        return None;
+    };
+    Some(indent..indent + end)
 }
 
 pub fn task_done(line: &str) -> Option<bool> {
@@ -86,7 +96,12 @@ mod tests {
         assert_eq!(task_done("- [ ] Buy"), Some(false));
         assert_eq!(task_done("2. [X] Buy"), Some(true));
         assert_eq!(task_marker("plain [ ] text"), None);
-        assert_eq!(task_marker("- [ ]"), None);
+        assert_eq!(task_marker("- [ ]"), Some(0..5));
+        assert_eq!(task_marker("- [x]"), Some(0..5));
+        assert_eq!(task_marker("1. [ ]"), Some(0..6));
+        assert_eq!(task_marker("- [ ]word"), None);
+        assert_eq!(word_count("- [ ]\n- [x]\n"), 0);
+        assert_eq!(open_task_count("- [ ]\n- [x]\n- note\n"), 1);
         assert_eq!(open_task_count("- [ ] Buy\n- [x] Answer\n- note\n2. [ ] Call"), 2);
     }
 }
