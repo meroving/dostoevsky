@@ -79,6 +79,10 @@ pub fn css(t: &Text, style: Style, screen: bool) -> String {
     };
     let hy = if t.hyphenate { "auto" } else { "manual" };
     s.push_str(&format!("p, li {{ text-align: {align}; hyphens: {hy}; -webkit-hyphens: {hy}; }}\n"));
+    s.push_str("li.task { list-style-type: none; }\nli.task.done { color: #7d766f; }\n");
+    if screen {
+        s.push_str("@media (prefers-color-scheme: dark) { li.task.done { color: #aaa09a; } }\n");
+    }
     match t.paragraphs {
         Paragraphs::Spaced => s.push_str("p { margin: 0 0 1em; }\n"),
         Paragraphs::Indented => s.push_str("p { margin: 0; text-indent: 1.5em; }\nh1 + p, h2 + p, h3 + p, hr + p, blockquote + p, ul + p, ol + p, pre + p, .first { text-indent: 0; }\n"),
@@ -127,7 +131,15 @@ pub fn blocks(bs: &[Block], book: bool, out: &mut String) {
                     None => out.push_str("<ul>\n"),
                 }
                 for item in items {
-                    out.push_str("<li>");
+                    let task = match item.as_slice() {
+                        [Block::Paragraph(i)] => crate::ir::task_done(i),
+                        _ => None,
+                    };
+                    match task {
+                        Some(true) => out.push_str("<li class=\"task done\">"),
+                        Some(false) => out.push_str("<li class=\"task\">"),
+                        None => out.push_str("<li>"),
+                    }
                     if let [Block::Paragraph(i)] = item.as_slice() {
                         inlines(i, out);
                     } else {
@@ -149,6 +161,7 @@ pub fn inlines(is: &[Inline], out: &mut String) {
     for i in is {
         match i {
             Inline::Run(r) => run(r, out),
+            Inline::TaskMarker(done) => out.push_str(if *done { "× " } else { "• " }),
             Inline::Break => out.push_str("<br/>"),
             Inline::NoteStart(_) | Inline::NoteEnd(_) => {}
         }
@@ -183,6 +196,17 @@ mod tests {
         let b = Book::page("", "", "# Title\n\nOn an *exceptionally* hot evening & a [link](https://x.y).\n\n- a\n- b\n\n---\n".into());
         let h = fragment(&b, ChapterTitles::Headings);
         assert_eq!(h, "<h1>Title</h1>\n<p>On an <em>exceptionally</em> hot evening &amp; a <a href=\"https://x.y\">link</a>.</p>\n<ul>\n<li>a</li>\n<li>b</li>\n</ul>\n<hr/>\n");
+    }
+
+    #[test]
+    fn tasks_have_journal_marks_and_a_quieter_done_class() {
+        let b = Book::page("", "", "- [ ] Buy milk\n- [x] Write letter\n".into());
+        let h = fragment(&b, ChapterTitles::Headings);
+        assert!(h.contains("<li class=\"task\">• Buy milk</li>"), "{h}");
+        assert!(h.contains("<li class=\"task done\">× Write letter</li>"), "{h}");
+        assert!(!h.contains("checkbox") && !h.contains("☐") && !h.contains("☑"));
+        let o = Options::new(Style::Book, Text::book(Paper::A5), Paper::A5);
+        assert!(page(&b, &o).contains("li.task.done { color: #7d766f; }"));
     }
 
     #[test]

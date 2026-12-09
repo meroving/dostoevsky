@@ -18,6 +18,7 @@ pub enum Block {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Inline {
     Run(Run),
+    TaskMarker(bool),
     Break,
     /// An index into the chapter's notes.
     NoteStart(usize),
@@ -40,13 +41,20 @@ impl Run {
     }
 }
 
+pub fn task_done(inlines: &[Inline]) -> Option<bool> {
+    match inlines.first() {
+        Some(Inline::TaskMarker(done)) => Some(*done),
+        _ => None,
+    }
+}
+
 pub fn plain(inlines: &[Inline]) -> String {
     let mut s = String::new();
     for i in inlines {
         match i {
             Inline::Run(r) => s.push_str(&r.text),
             Inline::Break => s.push('\n'),
-            _ => {}
+            Inline::TaskMarker(_) | Inline::NoteStart(_) | Inline::NoteEnd(_) => {}
         }
     }
     s
@@ -287,7 +295,7 @@ pub fn parse(md: &str, notes: &[Note]) -> Vec<Block> {
             Event::Rule => push_block(&mut stack, &mut out, Block::Rule),
             Event::TaskListMarker(done) => {
                 if let Some(v) = inlines(&mut stack) {
-                    v.push(Inline::Run(Run::plain(if done { "☑ " } else { "☐ " })));
+                    v.push(Inline::TaskMarker(done));
                 }
             }
             Event::Html(h) | Event::InlineHtml(h) => {
@@ -352,6 +360,17 @@ mod tests {
         assert_eq!(b[5], Block::Rule);
         let Block::Paragraph(p) = &b[6] else { panic!() };
         assert!(p.contains(&Inline::Break));
+    }
+
+    #[test]
+    fn task_markers_keep_the_state_separate_from_the_words() {
+        let b = parse("- [ ] Buy milk\n- [X] Write letter\n", &[]);
+        let Block::List { items, .. } = &b[0] else { panic!() };
+        for (item, done) in items.iter().zip([false, true]) {
+            let Block::Paragraph(inlines) = &item[0] else { panic!() };
+            assert_eq!(inlines[0], Inline::TaskMarker(done));
+            assert_eq!(task_done(inlines), Some(done));
+        }
     }
 
     #[test]

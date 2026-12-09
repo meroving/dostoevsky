@@ -223,6 +223,17 @@ mod tests {
     }
 
     #[test]
+    fn tasks_keep_their_marks_and_done_style() {
+        let b = Book::page("Tasks", "", "- [ ] Buy milk\n- [x] Write letter\n".into());
+        let o = Options::new(Style::Book, Text::book(Paper::A5), Paper::A5);
+        let e = zip::read(&write_at(&b, &o, "2026-12-09T10:00:00Z")).unwrap();
+        let chapter = get(&e, "OEBPS/chapter-001.xhtml");
+        assert!(chapter.contains("<li class=\"task\">• Buy milk</li>"), "{chapter}");
+        assert!(chapter.contains("<li class=\"task done\">× Write letter</li>"), "{chapter}");
+        assert!(get(&e, "OEBPS/style.css").contains("li.task.done { color: #7d766f; }"));
+    }
+
+    #[test]
     fn a_book_is_a_valid_package() {
         let mut o = Options::new(Style::Book, Text::book(Paper::A5), Paper::A5);
         o.title_page = true;

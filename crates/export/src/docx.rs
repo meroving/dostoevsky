@@ -236,7 +236,10 @@ impl Doc<'_> {
                         for b in item {
                             match b {
                                 Block::Paragraph(inl) | Block::Heading { inlines: inl, .. } => {
-                                    let m = (!marked).then(|| marker.clone());
+                                    let m = (!marked).then(|| match crate::ir::task_done(inl) {
+                                        Some(done) => if done { "×" } else { "•" }.to_string(),
+                                        None => marker.clone(),
+                                    });
                                     marked = true;
                                     self.para("ListParagraph", inl, ids, m);
                                 }
@@ -274,6 +277,7 @@ impl Doc<'_> {
         for i in inlines {
             match i {
                 Inline::Run(r) => self.run(r),
+                Inline::TaskMarker(_) => {}
                 Inline::Break => self.body.push_str("<w:r><w:br/></w:r>"),
                 Inline::NoteStart(n) => {
                     if let Some(Some(id)) = ids.get(*n) {
@@ -593,6 +597,18 @@ mod tests {
         assert!(doc.contains("<w:pStyle w:val=\"ListParagraph\"/>"));
         assert!(doc.contains("<w:pStyle w:val=\"Quote\"/>"));
         assert!(part(&entries, "word/_rels/document.xml.rels").contains("Target=\"https://dostoevsky.app\" TargetMode=\"External\""));
+    }
+
+    #[test]
+    fn tasks_use_journal_marks_in_list_paragraphs() {
+        let b = Book::page("", "", "- [ ] Buy milk\n- [x] Write letter\n".into());
+        let o = Options::new(Style::Page, Text::manuscript(), Paper::A4);
+        let entries = zip::read(&write(&b, &o)).unwrap();
+        let doc = part(&entries, "word/document.xml");
+        assert_eq!(doc.matches("<w:pStyle w:val=\"ListParagraph\"/>").count(), 2);
+        assert!(doc.contains(">•</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t xml:space=\"preserve\">Buy milk</w:t>"), "{doc}");
+        assert!(doc.contains(">×</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t xml:space=\"preserve\">Write letter</w:t>"), "{doc}");
+        assert!(!doc.contains("☐") && !doc.contains("☑"));
     }
 
     #[test]

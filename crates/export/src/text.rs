@@ -49,9 +49,16 @@ fn block(b: &Block, indent: &str, out: &mut Vec<String>) {
         Block::List { start, items } => {
             let mut lines = Vec::new();
             for (i, item) in items.iter().enumerate() {
-                let marker = match start {
-                    Some(n) => format!("{}. ", n + i as u64),
-                    None => "- ".into(),
+                let task = item.first().and_then(|b| match b {
+                    Block::Paragraph(inlines) => ir::task_done(inlines),
+                    _ => None,
+                });
+                let marker = match task {
+                    Some(done) => if done { "× " } else { "• " }.into(),
+                    None => match start {
+                        Some(n) => format!("{}. ", n + i as u64),
+                        None => "- ".into(),
+                    },
                 };
                 let mut inner = Vec::new();
                 let pad = " ".repeat(marker.chars().count());
@@ -104,6 +111,13 @@ mod tests {
     fn plain_text_drops_markup() {
         let t = plain(&book(), ChapterTitles::Headings);
         assert_eq!(t, "Part One\n\nOn an exceptionally hot evening.\n\n- a\n- b\n\nA visit\n\nA knock.\n\n* * *\n\nAfter.\n");
+    }
+
+    #[test]
+    fn tasks_keep_their_state_without_checkbox_glyphs() {
+        let b = Book::page("", "", "- [ ] Buy milk\n- [x] Write letter\n- A note\n".into());
+        assert_eq!(plain(&b, ChapterTitles::Headings), "• Buy milk\n× Write letter\n- A note\n");
+        assert_eq!(markdown(&b, ChapterTitles::Headings), "- [ ] Buy milk\n- [x] Write letter\n- A note\n");
     }
 
     #[test]
