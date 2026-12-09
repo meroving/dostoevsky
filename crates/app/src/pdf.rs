@@ -251,7 +251,7 @@ mod mac {
     use objc2::runtime::AnyObject;
     use objc2::AnyThread;
     use objc2_app_kit::{
-        NSAttributedStringNSStringDrawing, NSColor, NSFont, NSFontDescriptor, NSFontDescriptorSymbolicTraits, NSFontFamilyAttribute, NSGraphicsContext, NSLayoutManager, NSMutableParagraphStyle, NSTextAlignment, NSTextContainer, NSTextStorage,
+        NSAttributedStringNSStringDrawing, NSBezierPath, NSColor, NSFont, NSFontDescriptor, NSFontDescriptorSymbolicTraits, NSFontFamilyAttribute, NSGraphicsContext, NSLayoutManager, NSLineCapStyle, NSMutableParagraphStyle, NSTextAlignment, NSTextContainer, NSTextStorage,
     };
     use objc2_core_foundation::{CFData, CFDictionary, CFMutableData, CFRetained, CGFloat, CGPoint, CGRect, CGSize};
     use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGDataConsumer, CGDataProvider, CGFont, CGImageAlphaInfo, CGImageByteOrderInfo, CGPDFBox, CGPDFContextBeginPage, CGPDFContextClose, CGPDFContextCreate, CGPDFContextEndPage, CGPDFDocument, CGPDFPage};
@@ -366,6 +366,62 @@ mod mac {
             }
         }
         s
+    }
+
+    struct TaskAt {
+        at: usize,
+        done: bool,
+        size: f64,
+        line: f64,
+    }
+
+    fn task_offsets(paras: &[Para]) -> Vec<TaskAt> {
+        let mut tasks = Vec::new();
+        let mut at = 0;
+        for (i, p) in paras.iter().enumerate() {
+            if let Some(done) = p.task {
+                let size = p.pieces.first().map_or(p.look.line / 1.4, |(_, look)| look.size);
+                tasks.push(TaskAt { at, done, size, line: p.look.line });
+            }
+            at += p.pieces.iter().map(|(text, _)| text.encode_utf16().count()).sum::<usize>();
+            at += usize::from(i + 1 < paras.len());
+        }
+        tasks
+    }
+
+    fn draw_task(done: bool, x: f64, baseline: f64, size: f64) {
+        let ink = NSColor::colorWithSRGBRed_green_blue_alpha(0.08, 0.07, 0.09, 1.);
+        ink.set();
+        if done {
+            let path = NSBezierPath::bezierPath();
+            path.setLineWidth(size * 0.085);
+            path.setLineCapStyle(NSLineCapStyle::Round);
+            path.moveToPoint(NSPoint::new(x + size * 0.08, baseline - size * 0.20));
+            path.lineToPoint(NSPoint::new(x + size * 0.40, baseline - size * 0.51));
+            path.moveToPoint(NSPoint::new(x + size * 0.09, baseline - size * 0.50));
+            path.lineToPoint(NSPoint::new(x + size * 0.42, baseline - size * 0.19));
+            path.stroke();
+        } else {
+            let r = size * 0.105;
+            let path = NSBezierPath::bezierPathWithOvalInRect(CGRect::new(CGPoint::new(x + size * 0.24 - r, baseline - size * 0.34 - r), CGSize::new(r * 2., r * 2.)));
+            path.fill();
+        }
+    }
+
+    fn draw_tasks(lm: &NSLayoutManager, tc: &NSTextContainer, range: NSRange, origin: NSPoint, tasks: &[TaskAt], family: &str) {
+        for task in tasks {
+            let glyph = lm.glyphIndexForCharacterAtIndex(task.at);
+            if glyph < range.location || glyph >= range.location + range.length {
+                continue;
+            }
+            let bounds = lm.boundingRectForGlyphRange_inTextContainer(NSRange { location: glyph, length: 1 }, tc);
+            let location = lm.locationForGlyphAtIndex(glyph);
+            // SAFETY: layout is complete; no effective range is needed.
+            let line = unsafe { lm.lineFragmentRectForGlyphAtIndex_effectiveRange_withoutAdditionalLayout(glyph, std::ptr::null_mut(), true) };
+            let f = font(family, task.size, false, false);
+            let baseline = origin.y + line.origin.y + task.line - (-f.descender()).round();
+            draw_task(task.done, origin.x + bounds.origin.x + location.x, baseline, task.size);
+        }
     }
 
     fn label(text: &str, family: &str, size: f64, bold: bool, italic: bool) -> Retained<NSAttributedString> {
@@ -501,6 +557,7 @@ mod mac {
                 continue;
             }
             let paras = compose(&c.blocks, o);
+            let tasks = task_offsets(&paras);
             let text = attributed(&paras, &fonts, lang);
             let storage = NSTextStorage::new();
             storage.appendAttributedString(&text);
@@ -522,13 +579,15 @@ mod mac {
                     break;
                 }
             }
-            for (_, r, top) in &containers {
+            for (tc, r, top) in &containers {
                 if r.length == 0 && pages > 0 && containers.len() > 1 {
                     continue;
                 }
                 let page = Page::begin(&ctx, h);
-                lm.drawBackgroundForGlyphRange_atPoint(*r, NSPoint::new(m, m + top));
-                lm.drawGlyphsForGlyphRange_atPoint(*r, NSPoint::new(m, m + top));
+                let origin = NSPoint::new(m, m + top);
+                lm.drawBackgroundForGlyphRange_atPoint(*r, origin);
+                lm.drawGlyphsForGlyphRange_atPoint(*r, origin);
+                draw_tasks(&lm, tc, *r, origin, &tasks, fonts.family);
                 number += 1;
                 furniture(number);
                 page.end();

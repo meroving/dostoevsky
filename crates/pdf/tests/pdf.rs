@@ -77,7 +77,7 @@ fn a_face_goes_in_only_as_far_as_the_book_shows_of_it() {
     let face = ttf_parser::Face::parse(&program, 0).unwrap();
     let shown: BTreeSet<u16> = doc.pages[0].items.iter().filter_map(|i| match i {
         Item::Text(run) => Some(&run.glyphs),
-        Item::Rule { .. } => None,
+        Item::Rule { .. } | Item::Task { .. } => None,
     }).flatten().map(|g| g.glyph).collect();
     assert_eq!(face.number_of_glyphs() as usize, shown.len() + 1, "just what the page shows, and the missing glyph");
     assert!(program.len() < 40_000, "{} bytes of the face's 135 000", program.len());

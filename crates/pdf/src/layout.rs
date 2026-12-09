@@ -77,6 +77,8 @@ pub enum Item {
     Text(Run),
     /// An underline or a strikethrough.
     Rule { x1: f32, y: f32, x2: f32, width: f32, ink: Ink },
+    /// A task's dot or cross, at its text size and baseline.
+    Task { done: bool, x: f32, y: f32, size: f32, ink: Ink },
 }
 
 #[derive(Default)]
@@ -139,6 +141,7 @@ impl Document {
 /// A paragraph broken into lines.
 struct Laid {
     look: ParaLook,
+    task: Option<bool>,
     keep: bool,
     lines: Vec<Line>,
 }
@@ -426,7 +429,7 @@ fn lay(st: &mut Setting, para: &Para, cw: f32, hyphenate: &dyn Fn(&str) -> Vec<u
         }
         s = if next > s { next } else { text[s..].chars().next().map_or(text.len(), |c| s + c.len_utf8()) };
     }
-    Laid { look, keep: para.keep, lines }
+    Laid { look, task: para.task, keep: para.keep, lines }
 }
 
 /// A line that nothing can break gets one anyway: as many glyphs as fit, and never none.
@@ -572,6 +575,12 @@ pub fn typeset(book: &Book, o: &Options, fonts: &Fonts, hyphenate: &dyn Fn(&str)
                 let baseline = h - m - top - (block.look.line as f32 - line.descent.round());
                 let shift = if block.look.align == Align::Center { (cw - line.indent - line.used) / 2. } else { 0. };
                 let from = m + line.indent + shift;
+                if li == 0 {
+                    if let Some(done) = block.task {
+                        let size = line.runs.first().map_or(block.look.line as f32 / 1.4, |(style, _, _)| style.size);
+                        page.items.push(Item::Task { done, x: from, y: baseline, size, ink: Ink::Text });
+                    }
+                }
                 let mut items: Vec<(Style, f32, Vec<Placed>)> = Vec::new();
                 for (style, glyphs, _) in &line.runs {
                     // Raised glyphs get a baseline of their own.
@@ -640,7 +649,7 @@ fn group(n: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Document, typeset};
+    use super::{Document, Item, typeset};
     use crate::font::tests::bundled;
     use export::{Chapter, Options, Paper, Style, Text};
 
@@ -669,6 +678,20 @@ mod tests {
 
     /// The margins of a book's page, in points from its left edge.
     const EDGES: (f32, f32) = (54., 419.53 - 54.);
+
+    #[test]
+    fn tasks_are_marks_not_font_glyphs() {
+        let doc = pages("- [ ] Buy milk\n- [x] Write letter\n", &opts(Style::Book));
+        let marks: Vec<bool> = doc.pages[0].items.iter().filter_map(|i| match i {
+            Item::Task { done, .. } => Some(*done),
+            _ => None,
+        }).collect();
+        assert_eq!(marks, [false, true]);
+        let rows = doc.rows(0);
+        assert!(rows[0].text.ends_with("Buy milk"), "{:?}", rows[0].text);
+        assert!(rows[1].text.ends_with("Write letter"), "{:?}", rows[1].text);
+        assert!(!rows.iter().any(|r| r.text.contains('•') || r.text.contains('×')));
+    }
 
     #[test]
     fn justified_lines_fill_the_measure_and_the_last_one_is_left_alone() {

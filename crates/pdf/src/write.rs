@@ -36,7 +36,7 @@ pub fn encode(doc: &Document, title: &str, author: &str) -> Vec<u8> {
     let mut used: BTreeMap<Font, BTreeSet<u16>> = BTreeMap::new();
     for run in doc.pages.iter().flat_map(|p| &p.items).filter_map(|i| match i {
         Item::Text(run) => Some(run),
-        Item::Rule { .. } => None,
+        Item::Rule { .. } | Item::Task { .. } => None,
     }) {
         used.entry(run.style.font).or_default().extend(run.glyphs.iter().map(|g| g.glyph));
     }
@@ -85,6 +85,19 @@ fn draw(out: &mut Content, page: &Page, fonts: &BTreeMap<Font, Embedded>) {
                 out.set_line_width(*width).set_stroke_rgb(r, g, b).move_to(*x1, *y).line_to(*x2, *y).stroke();
                 out.restore_state();
             }
+            Item::Task { done, x, y, size, ink } => {
+                let [r, g, b] = ink.rgb();
+                out.save_state();
+                out.set_fill_rgb(r, g, b).set_stroke_rgb(r, g, b);
+                if *done {
+                    out.set_line_cap(pdf_writer::types::LineCapStyle::RoundCap).set_line_width(size * 0.085);
+                    out.move_to(x + size * 0.08, y + size * 0.20).line_to(x + size * 0.40, y + size * 0.51);
+                    out.move_to(x + size * 0.09, y + size * 0.50).line_to(x + size * 0.42, y + size * 0.19).stroke();
+                } else {
+                    dot(out, x + size * 0.24, y + size * 0.34, size * 0.105);
+                }
+                out.restore_state();
+            }
             Item::Text(run) => {
                 let Some(first) = run.glyphs.first() else { continue };
                 let Some(index) = fonts.keys().position(|f| *f == run.style.font) else { continue };
@@ -128,6 +141,15 @@ fn draw(out: &mut Content, page: &Page, fonts: &BTreeMap<Font, Embedded>) {
             }
         }
     }
+}
+
+fn dot(out: &mut Content, x: f32, y: f32, r: f32) {
+    let k = r * 0.552_284_8;
+    out.move_to(x + r, y);
+    out.cubic_to(x + r, y + k, x + k, y + r, x, y + r);
+    out.cubic_to(x - k, y + r, x - r, y + k, x - r, y);
+    out.cubic_to(x - r, y - k, x - k, y - r, x, y - r);
+    out.cubic_to(x + k, y - r, x + r, y - k, x + r, y).fill_nonzero();
 }
 
 /// The face as the file embeds it: a subset of its glyphs, unless its licence has it whole.

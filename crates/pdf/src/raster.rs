@@ -37,6 +37,26 @@ pub fn rasterize(doc: &Document, index: usize, width: u32) -> Option<Bitmap> {
                     pixmap.fill_rect(rect, &paint(*ink), Transform::identity(), None);
                 }
             }
+            Item::Task { done, x, y, size, ink } => {
+                let paint = paint(*ink);
+                if *done {
+                    let mut pb = PathBuilder::new();
+                    pb.move_to((x + size * 0.08) * scale, (doc.height - y - size * 0.20) * scale);
+                    pb.line_to((x + size * 0.40) * scale, (doc.height - y - size * 0.51) * scale);
+                    pb.move_to((x + size * 0.09) * scale, (doc.height - y - size * 0.50) * scale);
+                    pb.line_to((x + size * 0.42) * scale, (doc.height - y - size * 0.19) * scale);
+                    if let Some(path) = pb.finish() {
+                        let stroke = Stroke { width: (size * 0.085 * scale).max(0.6), line_cap: tiny_skia::LineCap::Round, ..Stroke::default() };
+                        pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                    }
+                } else {
+                    let mut pb = PathBuilder::new();
+                    pb.push_circle((x + size * 0.24) * scale, (doc.height - y - size * 0.34) * scale, size * 0.105 * scale);
+                    if let Some(path) = pb.finish() {
+                        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                    }
+                }
+            }
             Item::Text(run) => {
                 let font = run.style.font;
                 let face = &font.rec.face;

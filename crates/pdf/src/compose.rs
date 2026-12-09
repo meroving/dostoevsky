@@ -39,6 +39,8 @@ pub struct RunLook {
 pub struct Para {
     pub look: ParaLook,
     pub pieces: Vec<(String, RunLook)>,
+    /// A task mark to draw at the first line's list marker; `true` is done.
+    pub task: Option<bool>,
     /// A heading or a scene break: never the last thing on a page.
     pub keep: bool,
 }
@@ -73,7 +75,7 @@ pub fn compose(blocks: &[Block], o: &Options) -> Vec<Para> {
     let mut after_heading = true;
     walk(blocks, o, base, body, 0, &mut after_heading, &mut out);
     if book {
-        if let Some(p) = out.iter_mut().find(|p| p.pieces.iter().any(|(_, r)| !r.heading)) {
+        if let Some(p) = out.iter_mut().find(|p| p.task.is_none() && p.pieces.iter().any(|(_, r)| !r.heading)) {
             small_caps_opening(p, size);
         }
     }
@@ -131,7 +133,7 @@ fn walk(blocks: &[Block], o: &Options, base: ParaLook, body: RunLook, depth: usi
                     hyphenate: false,
                 };
                 let run = RunLook { size: hsize, bold: !manuscript && !book && t.heading_font.is_none(), italic: book && *level == 1, heading: true, ..body };
-                out.push(Para { look, pieces: pieces(inlines, run), keep: true });
+                out.push(Para { look, pieces: pieces(inlines, run), task: None, keep: true });
                 *after_heading = true;
                 continue;
             }
@@ -146,7 +148,7 @@ fn walk(blocks: &[Block], o: &Options, base: ParaLook, body: RunLook, depth: usi
                     look.after = if t.paragraphs == export::Paragraphs::Spaced { size } else { size * 0.5 };
                 }
                 let run = if depth > 0 && !manuscript { RunLook { grey: true, ..body } } else { body };
-                out.push(Para { look, pieces: pieces(inlines, run), keep: false });
+                out.push(Para { look, pieces: pieces(inlines, run), task: None, keep: false });
             }
             Block::Quote(inner) => {
                 let mut ah = false;
@@ -166,12 +168,14 @@ fn walk(blocks: &[Block], o: &Options, base: ParaLook, body: RunLook, depth: usi
                         match b {
                             Block::Paragraph(inl) | Block::Heading { inlines: inl, .. } => {
                                 let look = ParaLook { first_indent: size * 0.5, head_indent: size * 1.6, after: if t.paragraphs == export::Paragraphs::Spaced { size * 0.4 } else { 0. }, ..base };
+                                let task = first.then(|| export::ir::task_done(inl)).flatten();
                                 let mut ps = Vec::new();
                                 if first {
-                                    ps.push((marker.clone(), body));
+                                    ps.push((if task.is_some() { "\u{a0}\u{a0}\u{a0}".into() } else { marker.clone() }, body));
                                 }
-                                ps.extend(pieces(inl, body));
-                                out.push(Para { look, pieces: ps, keep: false });
+                                let run = if task == Some(true) { RunLook { grey: true, ..body } } else { body };
+                                ps.extend(pieces(inl, run));
+                                out.push(Para { look, pieces: ps, task, keep: false });
                                 first = false;
                             }
                             other => {
@@ -187,12 +191,12 @@ fn walk(blocks: &[Block], o: &Options, base: ParaLook, body: RunLook, depth: usi
             }
             Block::Code(s) => {
                 let look = ParaLook { align: Align::Left, first_indent: 0., head_indent: size, after: size * 0.8, line: size * 1.3, hyphenate: false, before: 0. };
-                out.push(Para { look, pieces: vec![(s.replace('\n', "\u{2028}"), RunLook { mono: true, size: size * 0.86, ..body })], keep: false });
+                out.push(Para { look, pieces: vec![(s.replace('\n', "\u{2028}"), RunLook { mono: true, size: size * 0.86, ..body })], task: None, keep: false });
             }
             Block::Rule => {
                 let mark = if manuscript { "#" } else { "*\u{a0}\u{a0}\u{a0}*\u{a0}\u{a0}\u{a0}*" };
                 let look = ParaLook { align: Align::Center, first_indent: 0., head_indent: 0., before: if manuscript { 0. } else { size * 0.6 }, after: if manuscript { 0. } else { size * 1.2 }, ..base };
-                out.push(Para { look, pieces: vec![(mark.into(), body)], keep: true });
+                out.push(Para { look, pieces: vec![(mark.into(), body)], task: None, keep: true });
                 *after_heading = true;
                 continue;
             }
@@ -206,6 +210,7 @@ fn pieces(inlines: &[Inline], base: RunLook) -> Vec<(String, RunLook)> {
     for i in inlines {
         match i {
             Inline::Run(r) => v.push((r.text.clone(), run_look(r, base))),
+            Inline::TaskMarker(_) => {}
             // U+2028 keeps the paragraph's style.
             Inline::Break => v.push(("\u{2028}".into(), base)),
             Inline::NoteStart(_) | Inline::NoteEnd(_) => {}
@@ -263,6 +268,19 @@ mod tests {
         let page = compose(&blocks, &opts(Style::Page));
         assert_eq!(page[2].look.first_indent, 0.);
         assert!(page[2].look.after > 0., "spaced paragraphs");
+    }
+
+    #[test]
+    fn tasks_leave_room_for_drawn_marks_and_quiet_done_words() {
+        let blocks = export::ir::parse("- [ ] Buy milk\n- [x] Write letter\n- A note\n", &[]);
+        let paras = compose(&blocks, &opts(Style::Book));
+        assert_eq!(paras[0].task, Some(false));
+        assert_eq!(paras[1].task, Some(true));
+        assert_eq!(paras[2].task, None);
+        assert_eq!(paras[0].pieces[0].0, "\u{a0}\u{a0}\u{a0}");
+        assert_eq!(paras[0].pieces[1].0, "Buy milk");
+        assert!(paras[1].pieces[1].1.grey);
+        assert_eq!(paras[2].pieces[0].0, "•\u{a0}\u{a0}");
     }
 
     #[test]
