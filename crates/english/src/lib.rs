@@ -1,10 +1,46 @@
 //! English-language helpers: word characters and word counts.
 
+use std::ops::Range;
+
 pub fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '\'' | '’' | '-')
 }
 
+/// The whole task marker after any indentation, including its trailing space.
+pub fn task_marker(line: &str) -> Option<Range<usize>> {
+    let indent = line.len() - line.trim_start().len();
+    let rest = &line[indent..];
+    let b = rest.as_bytes();
+    let list = match b {
+        [b'-' | b'*' | b'+', b' ', ..] => 2,
+        _ => {
+            let digits = b.iter().take_while(|c| c.is_ascii_digit()).count();
+            if digits == 0 || digits > 9 || !matches!(b.get(digits), Some(b'.' | b')')) || b.get(digits + 1) != Some(&b' ') {
+                return None;
+            }
+            digits + 2
+        }
+    };
+    match b.get(list..list + 4) {
+        Some([b'[', b' ' | b'x' | b'X', b']', b' ']) => Some(indent..indent + list + 4),
+        _ => None,
+    }
+}
+
+pub fn task_done(line: &str) -> Option<bool> {
+    let marker = task_marker(line)?;
+    let brackets = marker.start + line[marker.clone()].find('[')?;
+    Some(line.as_bytes().get(brackets + 1).is_some_and(|c| matches!(c, b'x' | b'X')))
+}
+
 pub fn word_count(s: &str) -> usize {
+    s.lines().map(|line| {
+        let text = task_marker(line).map_or(line, |m| &line[m.end..]);
+        count_text(text)
+    }).sum()
+}
+
+fn count_text(s: &str) -> usize {
     let mut count = 0;
     let mut in_word = false;
     let mut has_alnum = false;
@@ -28,7 +64,7 @@ pub fn word_count(s: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{task_done, task_marker, word_count};
 
     #[test]
     fn counting() {
@@ -36,5 +72,15 @@ mod tests {
         assert_eq!(word_count("Most of the friction"), 4);
         assert_eq!(word_count("can’t stop — won't stop"), 4);
         assert_eq!(word_count("well-known  - fact\n\nnext"), 3);
+    }
+
+    #[test]
+    fn task_markers_are_not_words() {
+        assert_eq!(word_count("- [ ] Buy ink\n- [x] Answer M.\n2. [X] Call home\n  * [ ] Water\n+ [ ] Write"), 8);
+        assert_eq!(word_count("[x] not a task"), 4);
+        assert_eq!(task_done("- [ ] Buy"), Some(false));
+        assert_eq!(task_done("2. [X] Buy"), Some(true));
+        assert_eq!(task_marker("plain [ ] text"), None);
+        assert_eq!(task_marker("- [ ]"), None);
     }
 }

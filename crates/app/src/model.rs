@@ -211,12 +211,24 @@ impl DocModel {
         let range = range.unwrap_or(0..self.doc.len());
         let mut counted = String::new();
         let (mut gi, mut chars) = (0, 0);
+        let mut task_markers = Vec::new();
+        let mut line_start = 0;
+        for line in text.split_inclusive('\n') {
+            if let Some(m) = english::task_marker(line) {
+                task_markers.push(line_start + line[..m.start].chars().count()..line_start + line[..m.end].chars().count());
+            }
+            line_start += line.chars().count();
+        }
+        let mut ti = 0;
         for (i, ch) in text.chars().enumerate().skip(range.start).take(range.len()) {
             while gi < ghosts.len() && ghosts[gi].end <= i {
                 gi += 1;
             }
-            // A cut's edge splits words, as on the page.
-            let counts = !(gi < ghosts.len() && ghosts[gi].start <= i);
+            while ti < task_markers.len() && task_markers[ti].end <= i {
+                ti += 1;
+            }
+            // A cut's or a task marker's edge splits words, as on the page.
+            let counts = !(gi < ghosts.len() && ghosts[gi].start <= i) && !(ti < task_markers.len() && task_markers[ti].start <= i);
             counted.push(if counts { ch } else { ' ' });
             if counts && ch != '\n' {
                 chars += 1;

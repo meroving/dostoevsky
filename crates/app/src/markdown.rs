@@ -9,6 +9,7 @@ pub enum BlockKind {
     Heading(u8),
     Quote,
     List,
+    Task { done: bool },
     Rule,
     Fence,
     Code,
@@ -120,6 +121,16 @@ pub fn style_line(line: &str) -> LineStyle {
             kind: BlockKind::Heading(hashes as u8),
             spans,
             hidden_prefix: prefix,
+        };
+    }
+
+    if let Some(marker) = english::task_marker(line) {
+        spans.push((marker.clone(), Span::Marker));
+        inline(line, marker.end, &mut spans);
+        return LineStyle {
+            kind: BlockKind::Task { done: english::task_done(line).unwrap_or(false) },
+            spans,
+            hidden_prefix: marker.end,
         };
     }
 
@@ -265,7 +276,7 @@ fn find_seq(hay: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{style_line, style_lines, BlockKind, Span};
 
     fn kinds(line: &str) -> Vec<(String, Span)> {
         style_line(line)
@@ -296,6 +307,25 @@ mod tests {
         let fenced = style_lines(["```", "let x = *y*;", "```", "*z*"].into_iter());
         assert_eq!(fenced[1].kind, BlockKind::Code);
         assert_eq!(fenced[3].spans.len(), 3);
+    }
+
+    /// ED-14
+    #[test]
+    fn tasks_hide_the_whole_marker() {
+        for (line, done, prefix) in [
+            ("- [ ] Buy ink", false, 6),
+            ("  * [X] Buy ink", true, 8),
+            ("+ [x] Buy ink", true, 6),
+            ("2. [ ] Buy ink", false, 7),
+            ("  10) [X] Buy ink", true, 10),
+        ] {
+            let style = style_line(line);
+            assert_eq!(style.kind, BlockKind::Task { done }, "{line}");
+            assert_eq!(style.hidden_prefix, prefix, "{line}");
+            assert_eq!(style.spans[0].0, line.len() - line.trim_start().len()..prefix, "{line}");
+        }
+        assert_eq!(style_line("[ ] not a task").kind, BlockKind::Paragraph);
+        assert_eq!(style_line("- [ ]").kind, BlockKind::List);
     }
 
     /// ED-3
