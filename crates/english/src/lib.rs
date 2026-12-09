@@ -33,6 +33,11 @@ pub fn task_done(line: &str) -> Option<bool> {
     Some(line.as_bytes().get(brackets + 1).is_some_and(|c| matches!(c, b'x' | b'X')))
 }
 
+/// Lines that are still to do. A done task and a note are not.
+pub fn open_task_count(s: &str) -> usize {
+    s.lines().filter(|line| task_done(line) == Some(false)).count()
+}
+
 pub fn word_count(s: &str) -> usize {
     s.lines().map(|line| {
         let text = task_marker(line).map_or(line, |m| &line[m.end..]);
@@ -64,7 +69,7 @@ fn count_text(s: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{task_done, task_marker, word_count};
+    use super::{open_task_count, task_done, task_marker, word_count};
 
     #[test]
     fn counting() {
@@ -82,5 +87,6 @@ mod tests {
         assert_eq!(task_done("2. [X] Buy"), Some(true));
         assert_eq!(task_marker("plain [ ] text"), None);
         assert_eq!(task_marker("- [ ]"), None);
+        assert_eq!(open_task_count("- [ ] Buy\n- [x] Answer\n- note\n2. [ ] Call"), 2);
     }
 }

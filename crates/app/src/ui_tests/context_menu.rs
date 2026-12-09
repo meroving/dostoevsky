@@ -22,6 +22,7 @@ fn ctx_1_word_menu() {
             item("Alternatives for “friction”", Some("⇧⌘A")),
             item("AI", None),
             item("Add Comment", Some("⌥⌘M")),
+            item("Make Task", Some("⌘↩")),
             item("Cut", Some("⌘X")),
             item("Cut Without a Trace", Some("⇧⌘X")),
             item("Copy", Some("⌘C")),
@@ -42,6 +43,7 @@ fn ctx_1_writing_menu() {
         ui.menu_items(),
         [
             item("Alternatives for “friction”", Some("⇧⌘A")),
+            item("Make Task", Some("⌘↩")),
             item("Cut", Some("⌘X")),
             item("Copy", Some("⌘C")),
             item("Paste", Some("⌘V")),
@@ -63,7 +65,7 @@ fn ctx_1_writing_menu_inside_a_group() {
     let g = ui.make_group("friction", &["tension"]);
     ui.keys("cmd-d");
     ui.right_click_text("tension");
-    let want: Vec<String> = ["Open alternatives for “tension”", "Cut", "Copy", "Paste"].into_iter().map(String::from).chain(look_up("tension").into_iter().map(|i| i.label)).collect();
+    let want: Vec<String> = ["Open alternatives for “tension”", "Make Task", "Cut", "Copy", "Paste"].into_iter().map(String::from).chain(look_up("tension").into_iter().map(|i| i.label)).collect();
     assert_eq!(ui.menu_labels(), want);
     ui.menu("Open alternatives for “tension”");
     assert!(ui.read(|ws, cx| ws.model.read(cx).layer));

@@ -46,7 +46,7 @@ pub struct Workspace {
     pub(crate) journaled_version: u64,
     pub(crate) status: Option<(SharedString, Instant)>,
     pub(crate) status_reveal: Option<PathBuf>,
-    find: Option<Entity<FindBar>>,
+    pub(crate) find: Option<Entity<FindBar>>,
     /// Of the find bar last closed: ⌘G and ⇧⌘G go on with it, ⌘E sets it.
     last_find: String,
     pub(crate) find_opts: FindOptions,
@@ -341,6 +341,9 @@ impl Workspace {
                 // Comments are editing's: writing's menu offers none.
                 if self.model.read(cx).layer {
                     menu.add_comment_items(comment, !ghosted);
+                }
+                if let Some(label) = self.page.read(cx).task_menu_label() {
+                    menu.add_task_item(label);
                 }
                 self.context_menu = Some(menu);
                 cx.notify();
@@ -700,6 +703,13 @@ impl Workspace {
         }
         let in_project = self.project.is_some();
         bar.update(cx, |b, cx| {
+            if b.opts.open_tasks {
+                b.opts.open_tasks = false;
+                let q = b.query.clone();
+                if q.read(cx).field_text() == tr!("open tasks") {
+                    q.update(cx, |q, cx| q.set_field_text("", cx));
+                }
+            }
             let scope = if in_project { scope } else { Scope::File };
             if scope == Scope::File && b.place == Place::Drawer {
                 b.place = Place::File(PathBuf::new());
@@ -722,6 +732,32 @@ impl Workspace {
 
     fn open_find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open_find_in(Scope::File, replace, window, cx);
+    }
+
+    /// The journal foot's total: Find on every open task, nearest day first.
+    pub(crate) fn find_open_tasks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let bar = self.ensure_find_bar(false, window, cx);
+        let label = tr!("open tasks").to_string();
+        bar.update(cx, |b, cx| {
+            b.opts.open_tasks = true;
+            b.scope = if self.project.is_some() { Scope::Project } else { Scope::File };
+            if b.scope == Scope::File && b.place == find::Place::Drawer {
+                b.place = find::Place::File(PathBuf::new());
+            }
+            b.list_open = b.scope == Scope::Project;
+            let q = b.query.clone();
+            q.update(cx, |q, cx| q.set_field_text(&label, cx));
+            cx.notify();
+        });
+        let query = bar.read(cx).query.clone();
+        query.update(cx, |q, cx| {
+            let n = q.index().len();
+            q.select(0..n, cx);
+        });
+        let f = query.read(cx).focus.clone();
+        window.focus(&f, cx);
+        self.refind(true, true, window, cx);
+        cx.notify();
     }
 
     fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
@@ -958,7 +994,7 @@ impl Workspace {
     fn search_project(&mut self, cx: &mut Context<Self>) {
         let (Some(bar), Some(p)) = (self.find.clone(), self.project.as_ref()) else { return };
         let (q, o) = (bar.read(cx).query_text(cx), bar.read(cx).opts);
-        if q.is_empty() {
+        if q.is_empty() && !o.open_tasks {
             bar.update(cx, |b, cx| {
                 b.files.clear();
                 b.order.clear();

@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use doc_model::{CommentId, CommentInfo, GroupId, Place, Scope, VisibleGroup};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use l10n::tr;
 use unicode_segmentation::UnicodeSegmentation;
@@ -86,6 +87,27 @@ enum DragUnit {
     Paragraph,
 }
 
+/// What ⌘↩ or a click on its mark does to a line, in char offsets of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TaskEdit {
+    /// Insert `text` at `at`: `[ ] ` after a list marker, `- [ ] ` on a plain or empty line.
+    Make { at: usize, text: &'static str },
+    /// Rewrite the state character at `at`: done (`x`), or open again.
+    State { at: usize, done: bool },
+}
+
+/// A task's mark sits this far above the baseline, as a share of the font size: about where a
+/// dash's middle is, as a bullet journal's dot is.
+const TASK_MARK_MID: f32 = 0.33;
+
+/// A task's mark on the page: the slot a click toggles it from, and where its ink is centred.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TaskMark {
+    pub bounds: Bounds<Pixels>,
+    pub centre: Point<Pixels>,
+    pub font_size: Pixels,
+}
+
 struct Wheel {
     group: Option<GroupId>,
     travel: Pixels,
@@ -150,6 +172,24 @@ struct ShapedLine {
     hyphens: Vec<(usize, Pixels, gpui_kit::ShapedLine)>,
     /// The runs' colours, (bytes, colour): Private mode draws its shapes in them.
     colors: Vec<(usize, Hsla)>,
+    /// Bytes of the source line that weren't shaped: a task's `[ ] `, so its words stand
+    /// where a list item's do. `rows` stay in source bytes; the layout's own indices are shaped.
+    skip: Option<Range<usize>>,
+}
+
+impl ShapedLine {
+    fn to_shaped(&self, byte: usize) -> usize {
+        match &self.skip {
+            Some(s) if byte >= s.end => byte - s.len(),
+            Some(s) if byte > s.start => s.start,
+            _ => byte,
+        }
+    }
+
+    /// The shaped byte's place in the source: one at the skip's start is the words' start.
+    fn to_source(&self, byte: usize) -> usize {
+        self.skip.as_ref().map_or(byte, |s| if byte >= s.start { byte + s.len() } else { byte })
+    }
 }
 
 /// What Zen writing keeps bright, before layout places it.
@@ -337,7 +377,7 @@ impl Layout {
             .enumerate()
             .map(|(i, row)| {
                 let end = row.start + s[row.start..row.end].trim_end().len();
-                let mut x = self.origin.x + b.shift(i) + ul.x_for_index(end) - row.x0;
+                let mut x = self.origin.x + b.shift(i) + ul.x_for_index(b.shaped.to_shaped(end)) - row.x0;
                 if let Some((_, _, h)) = b.shaped.hyphens.iter().find(|(r, ..)| *r == i) {
                     x += h.width;
                 }
@@ -375,7 +415,7 @@ impl Layout {
         let byte = idx.byte_in_line(line, c);
         let r = Self::row_of(&b.shaped, byte);
         let row = b.shaped.rows[r];
-        let x = x_at(&b.shaped.wrapped.unwrapped_layout, idx.line_str(line), byte) - row.x0;
+        let x = x_at(&b.shaped, byte) - row.x0;
         Some(point(
             self.origin.x + b.shift(r) + x,
             self.origin.y + b.y + self.line_height * r as f32,
@@ -419,14 +459,48 @@ impl Layout {
         let r = (((y - b.y) / self.line_height).floor().max(0.) as usize).min(rows.len() - 1);
         let row = rows[r];
         let x = p.x - self.origin.x - b.shift(r) + row.x0;
-        let ul = &b.shaped.wrapped.unwrapped_layout;
-        let mut byte = index_near(ul, idx.line_str(b.line), x).clamp(row.start, row.end);
+        let mut byte = index_near(&b.shaped, x).clamp(row.start, row.end);
         let s = idx.line_str(b.line);
         if r + 1 < rows.len() && byte == row.end && byte > row.start && !row.hyphen {
             // Past a wrapped row's end: before the wrap (past a hyphen, where the word broke).
             byte = s[..byte].char_indices().next_back().map_or(0, |(i, _)| i);
         }
+        // A task's marker is never on the page: a click in it lands at the words' start.
+        if let Some(skip) = &b.shaped.skip {
+            byte = byte.max(skip.end);
+        }
         idx.lines[b.line].char_start + s[..byte.min(s.len())].chars().count()
+    }
+
+    /// A task line's mark: in its list marker's slot on the first row, centred where the dash was
+    /// (a bullet marker) or in the space after a number.
+    pub(crate) fn mark(&self, line: usize) -> Option<TaskMark> {
+        let b = self.line_box(line).filter(|b| !b.gap)?;
+        let sh = &b.shaped;
+        let skip = sh.skip.as_ref()?;
+        let s = self.index.line_str(line);
+        let trimmed = s.trim_start();
+        let indent = s.len() - trimmed.len();
+        let left = self.origin.x + b.shift(0);
+        let top = self.origin.y + b.y;
+        let slot = x_at(sh, skip.start) - x_at(sh, 0);
+        let bullet = trimmed.as_bytes().first().is_some_and(|c| matches!(c, b'-' | b'*' | b'+'));
+        let x = if bullet {
+            let first = indent + trimmed.chars().next().map_or(1, char::len_utf8);
+            left + (x_at(sh, first) - x_at(sh, indent)) / 2.
+        } else {
+            left + slot - (x_at(sh, skip.start) - x_at(sh, skip.start - 1)) / 2.
+        };
+        let ul = &sh.wrapped.unwrapped_layout;
+        let baseline = (self.line_height - ul.ascent - ul.descent) / 2. + ul.ascent;
+        let centre = point(x, top + baseline - ul.font_size * TASK_MARK_MID);
+        // The mark itself, not the number an ordered task keeps beside it.
+        let hit = (ul.font_size * 0.9).max(px(14.));
+        Some(TaskMark {
+            bounds: Bounds::new(point(centre.x - hit / 2., top), size(hit, self.line_height)),
+            centre,
+            font_size: ul.font_size,
+        })
     }
 
     pub(crate) fn rects(&self, range: Range<usize>, full_rows: bool) -> Vec<Bounds<Pixels>> {
@@ -455,7 +529,6 @@ impl Layout {
             let s = range.start.max(info.char_start);
             let e = range.end.min(info.char_start + info.char_len);
             let (bs, be) = (idx.byte_in_line(li, s), idx.byte_in_line(li, e));
-            let ul = &b.shaped.wrapped.unwrapped_layout;
             let continues = range.end > info.char_start + info.char_len;
             let rows = &b.shaped.rows;
             let text = idx.line_str(li);
@@ -468,8 +541,8 @@ impl Layout {
                 if rs > re || (rs == re && !(full_rows && passes_end)) {
                     continue;
                 }
-                let x0 = x_at(ul, text, rs) - row.x0;
-                let mut x1 = x_at(ul, text, re) - row.x0;
+                let x0 = x_at(&b.shaped, rs) - row.x0;
+                let mut x1 = x_at(&b.shaped, re) - row.x0;
                 if !ink && rs < re && re == row.end {
                     // A word broken here: its hyphen, drawn past the row's last char, goes with it.
                     if let Some((_, x, h)) = b.shaped.hyphens.iter().find(|(r, ..)| *r == ri) {
@@ -580,13 +653,13 @@ impl Layout {
         };
         let mut r = 0;
         for (i, &(font_id, g)) in glyphs.iter().enumerate() {
-            while r + 1 < sh.rows.len() && g.index >= sh.rows[r + 1].start {
+            while r + 1 < sh.rows.len() && g.index >= sh.to_shaped(sh.rows[r + 1].start) {
                 cells.extend(hyphen(r));
                 r += 1;
             }
             let next = glyphs.get(i + 1).map_or(ul.width, |(_, n)| n.position.x);
             let advance = (next - g.position.x).max(px(0.)).min(fs * 2.);
-            cells.push(MaskCell { row: r, x: g.position.x - sh.rows[r].x0, advance, byte: g.index, glyph: Some((font_id, g)) });
+            cells.push(MaskCell { row: r, x: g.position.x - sh.rows[r].x0, advance, byte: sh.to_source(g.index), glyph: Some((font_id, g)) });
         }
         cells.extend(hyphen(r));
         let char_at = |byte: usize| s.get(byte..).and_then(|t| t.chars().next()).unwrap_or(' ');
@@ -611,7 +684,7 @@ impl Layout {
         };
         for MaskCell { row, x, advance, byte, glyph } in cells {
             let ch = char_at(byte);
-            let color = color_at(byte);
+            let color = color_at(sh.to_shaped(byte));
             let hidden = !ch.is_whitespace() && color.a > 0. && !shown_bytes.iter().any(|r| r.contains(&byte));
             if matches!(look, HiddenLook::Bars | HiddenLook::Solid) {
                 match &mut word {
@@ -650,11 +723,14 @@ impl Layout {
     }
 }
 
-/// x of byte `byte` of `text` in its shaped line. A ligature (Literata's “ffi”) is one glyph for
+/// x of source byte `byte` in the shaped line. A ligature (Literata's “ffi”) is one glyph for
 /// several characters, and GPUI puts every character inside it at the glyph's end; here they
 /// share the glyph's width, so a caret after “Of” in “Office” stands between the two f's. Right
 /// to left, and wherever a character has its own glyph, it's GPUI's x.
-fn x_at(ul: &LineLayout, text: &str, byte: usize) -> Pixels {
+fn x_at(sh: &ShapedLine, byte: usize) -> Pixels {
+    let ul = &sh.wrapped.unwrapped_layout;
+    let text: &str = &sh.wrapped.text;
+    let byte = sh.to_shaped(byte);
     let x = ul.x_for_index(byte);
     let glyphs = || ul.runs.iter().flat_map(|r| r.glyphs.iter());
     if byte == 0 || byte >= ul.len || !text.is_char_boundary(byte) || glyphs().any(|g| g.index == byte) {
@@ -674,24 +750,27 @@ fn x_at(ul: &LineLayout, text: &str, byte: usize) -> Pixels {
     x0 + (x - x0) * (before as f32 / all as f32)
 }
 
-/// The place in `text` nearest window-relative `x` in its shaped line: GPUI's, or one between
-/// the letters of a ligature when that's nearer (see `x_at`); never inside a letter and its marks.
-fn index_near(ul: &LineLayout, text: &str, x: Pixels) -> usize {
+/// The place in the source line nearest window-relative `x` in its shaped line: GPUI's, or one
+/// between the letters of a ligature when that's nearer (see `x_at`); never inside a letter and
+/// its marks.
+fn index_near(sh: &ShapedLine, x: Pixels) -> usize {
+    let ul = &sh.wrapped.unwrapped_layout;
+    let text: &str = &sh.wrapped.text;
     let b = ul.closest_index_for_x(x);
     let glyphs = || ul.runs.iter().flat_map(|r| r.glyphs.iter());
     let lo = glyphs().map(|g| g.index).filter(|&i| i < b).max().unwrap_or(0);
     let hi = glyphs().map(|g| g.index).filter(|&i| i > b).min().unwrap_or(ul.len).min(text.len());
-    let Some(span) = text.get(lo..hi) else { return b };
+    let Some(span) = text.get(lo..hi) else { return sh.to_source(b) };
     let far = |at: Pixels| (f32::from(at) - f32::from(x)).abs();
     let mut best = (b, far(ul.x_for_index(b)));
     for i in span.grapheme_indices(true).map(|(i, _)| lo + i).filter(|&i| i != b) {
-        let at = x_at(ul, text, i);
+        let at = x_at(sh, sh.to_source(i));
         // Only a place `x_at` moved into a ligature: elsewhere GPUI's choice stands.
         if at != ul.x_for_index(i) && far(at) < best.1 {
             best = (i, far(at));
         }
     }
-    best.0
+    sh.to_source(best.0)
 }
 
 /// A line's text as laid out: rows after the first start at the column when the first is shifted.
@@ -768,6 +847,8 @@ pub struct TextView {
     /// Cuts shown as a mark: (id, where, whole paragraphs).
     pub(crate) marks: Rc<Vec<(doc_model::CutId, usize, bool)>>,
     pub hovered_mark: Option<doc_model::CutId>,
+    /// The task line whose mark the pointer is over.
+    pub hovered_task: Option<usize>,
     pub comments: Rc<Vec<CommentInfo>>,
     pub hovered_comment: Option<CommentId>,
     pub editing_comment: Option<CommentId>,
@@ -874,6 +955,7 @@ impl TextView {
             ghosts: Rc::new(Vec::new()),
             marks: Rc::new(Vec::new()),
             hovered_mark: None,
+            hovered_task: None,
             comments: Rc::new(Vec::new()),
             hovered_comment: None,
             editing_comment: None,
@@ -1033,7 +1115,7 @@ impl TextView {
             });
             self.gaps = Rc::new(if self.mode == Mode::Page { paragraph_gaps(&self.index, &self.styles) } else { Vec::new() });
             if self.sel.is_empty() {
-                let c = self.off_gap(self.sel.start, true);
+                let c = self.off_marker(self.off_gap(self.sel.start, true));
                 self.sel = c..c;
             }
         }
@@ -1100,10 +1182,34 @@ impl TextView {
         }
     }
 
+    /// Where a task line's words start: its marker is never where the caret stands.
+    fn words_start(&self, l: usize) -> Option<usize> {
+        let style = self.styles.get(l)?;
+        matches!(style.kind, BlockKind::Task { .. })
+            .then(|| self.index.lines[l].char_start + self.index.line_str(l)[..style.hidden_prefix].chars().count())
+    }
+
+    /// A task's marker is never shown, so the caret never stands in one: it goes to the words.
+    fn off_marker(&self, c: usize) -> usize {
+        if self.mode != Mode::Page || c >= self.index.len() {
+            return c;
+        }
+        let l = self.index.line_of(c);
+        match self.words_start(l) {
+            Some(w) if self.index.lines[l].char_start <= c && c < w => w,
+            _ => c,
+        }
+    }
+
     pub fn select(&mut self, r: Range<usize>, cx: &mut Context<Self>) {
         let n = self.index.len();
         let r = r.start.min(n)..r.end.min(n);
-        let r = if r.is_empty() { let c = self.off_gap(r.start, true); c..c } else { r };
+        let r = if r.is_empty() {
+            let c = self.off_marker(self.off_gap(r.start, true));
+            c..c
+        } else {
+            r
+        };
         if r.start <= r.end {
             self.sel = r;
             self.reversed = false;
@@ -1116,7 +1222,7 @@ impl TextView {
 
     fn move_to(&mut self, c: usize, cx: &mut Context<Self>) {
         let c = c.min(self.index.len());
-        let c = self.off_gap(c, c > self.caret());
+        let c = self.off_marker(self.off_gap(c, c > self.caret()));
         self.sel = c..c;
         self.reversed = false;
         self.after_move(cx);
@@ -1124,7 +1230,7 @@ impl TextView {
 
     fn select_to(&mut self, c: usize, cx: &mut Context<Self>) {
         let c = c.min(self.index.len());
-        let c = self.off_gap(c, c > self.caret());
+        let c = self.off_marker(self.off_gap(c, c > self.caret()));
         let anchor = if self.reversed { self.sel.end } else { self.sel.start };
         if c < anchor {
             self.sel = c..anchor;
@@ -1172,7 +1278,7 @@ impl TextView {
         self.index_version = 0;
         let caret = range.start + text.chars().count();
         self.refresh_index(cx);
-        let caret = self.off_gap(caret, true);
+        let caret = self.off_marker(self.off_gap(caret, true));
         if std::env::var_os("DOSTOEVSKY_PERF").is_some() {
             eprintln!("perf: replace+index {:?}", t0.elapsed());
         }
@@ -1608,10 +1714,20 @@ impl TextView {
         self.group_at(c).map(|g| g.id)
     }
 
+    /// Where ← goes from the caret: a step left, or past a task's marker to the line before.
+    fn step_left(&self) -> usize {
+        let c = self.caret();
+        let prev = self.index.prev_grapheme(c);
+        if self.off_marker(prev) != prev {
+            return self.index.prev_grapheme(self.index.lines[self.index.line_of(c)].char_start);
+        }
+        prev
+    }
+
     fn move_left(&mut self, _: &MoveLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
         if self.sel.is_empty() {
-            let c = self.index.prev_grapheme(self.caret());
+            let c = self.step_left();
             self.move_to(c, cx);
         } else {
             self.move_to(self.sel.start, cx);
@@ -1630,7 +1746,7 @@ impl TextView {
 
     fn select_left(&mut self, _: &SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.goal_x = None;
-        let c = self.index.prev_grapheme(self.caret());
+        let c = self.step_left();
         self.select_to(c, cx);
     }
 
@@ -1782,8 +1898,31 @@ impl TextView {
         self.select_to(c, cx);
     }
 
+    /// ⌥← from a task's words steps to the word before the line: the marker is not a word.
+    fn word_left(&self, c: usize) -> usize {
+        let prev = self.index.prev_word(c);
+        if self.mode == Mode::Page && self.off_marker(prev) != prev {
+            let start = self.index.lines[self.index.line_of(c)].char_start;
+            self.index.prev_word(start)
+        } else {
+            prev
+        }
+    }
+
+    /// A selection may include a whole marker, never stop in the middle of one.
+    fn snap_task_edge(&self, c: usize) -> usize {
+        if self.mode != Mode::Page {
+            return c;
+        }
+        let l = self.index.line_of(c.min(self.index.len()));
+        match self.words_start(l) {
+            Some(w) if self.index.lines[l].char_start < c && c < w => w,
+            _ => c,
+        }
+    }
+
     fn move_word_left(&mut self, _: &MoveWordLeft, _: &mut Window, cx: &mut Context<Self>) {
-        let c = self.index.prev_word(self.caret());
+        let c = self.word_left(self.caret());
         self.move_to(c, cx);
     }
 
@@ -1793,7 +1932,7 @@ impl TextView {
     }
 
     fn select_word_left(&mut self, _: &SelectWordLeft, _: &mut Window, cx: &mut Context<Self>) {
-        let c = self.index.prev_word(self.caret());
+        let c = self.word_left(self.caret());
         self.select_to(c, cx);
     }
 
@@ -1944,11 +2083,22 @@ impl TextView {
                 return;
             }
             // Joining two paragraphs takes the blank line between them too.
-            let p = self.paragraph_join_at(c).unwrap_or_else(|| self.index.prev_grapheme(c));
+            let p = self.paragraph_join_at(c).or_else(|| self.task_marker_before(c)).unwrap_or_else(|| self.index.prev_grapheme(c));
             self.delete_range(p..c, cx);
         } else {
             self.delete_range(self.sel.clone(), cx);
         }
+    }
+
+    /// ⌫ at a task's first word takes `[ ] ` away and leaves a list item: where to delete from.
+    fn task_marker_before(&self, c: usize) -> Option<usize> {
+        if self.mode != Mode::Page {
+            return None;
+        }
+        let l = self.index.line_of(c);
+        let style = self.styles.get(l)?;
+        (self.words_start(l) == Some(c))
+            .then(|| self.index.lines[l].char_start + self.index.line_str(l)[..style.hidden_prefix - 4].chars().count())
     }
 
     /// Where ⌫ at `c` deletes from to join its paragraph to the one before (an empty one too).
@@ -1983,7 +2133,7 @@ impl TextView {
     fn delete_word_left(&mut self, _: &DeleteWordLeft, _: &mut Window, cx: &mut Context<Self>) {
         if self.sel.is_empty() {
             let c = self.caret();
-            self.delete_range(self.index.prev_word(c)..c, cx);
+            self.delete_range(self.word_left(c)..c, cx);
         } else {
             self.delete_range(self.sel.clone(), cx);
         }
@@ -2095,7 +2245,7 @@ impl TextView {
         if self.sel.is_empty() {
             let s = self.index.line_str(line);
             let style = markdown::style_line(s);
-            if matches!(style.kind, BlockKind::List | BlockKind::Quote) {
+            if matches!(style.kind, BlockKind::List | BlockKind::Quote | BlockKind::Task { .. }) {
                 let marker_end = style
                     .spans
                     .first()
@@ -2103,11 +2253,16 @@ impl TextView {
                     .map_or(0, |(r, _)| r.end);
                 let prefix = &s[..marker_end];
                 if s.len() == marker_end {
+                    // An empty item ends the list; an empty task loses its marker too.
                     let start = self.index.lines[line].char_start;
                     self.replace(start..self.caret(), "", cx);
                     return;
                 }
-                let next = increment_ordered(prefix);
+                let mut next = increment_ordered(prefix);
+                // The next task is open, whatever this one is.
+                if let Some(at) = next.find('[') {
+                    next.replace_range(at + 1..at + 2, " ");
+                }
                 text.push_str(&next);
             }
         }
@@ -2268,6 +2423,138 @@ impl TextView {
         self.wrap_selection("*", cx);
     }
 
+    /// The lines ⌘↩ works on: the selection's first to its last, one ending at a line's start
+    /// not reaching into it. `None` off the page.
+    fn task_lines(&self) -> Option<(usize, usize)> {
+        if self.mode != Mode::Page {
+            return None;
+        }
+        let idx = &self.index;
+        let (first, mut last) = (idx.line_of(self.sel.start.min(idx.len())), idx.line_of(self.sel.end.min(idx.len())));
+        if last > first && (idx.lines[last].char_start == self.sel.end || self.words_start(last) == Some(self.sel.end)) {
+            last -= 1;
+        }
+        Some((first, last))
+    }
+
+    /// What ⌘↩ does to each line of `first..=last`: a plain or list line becomes an open task;
+    /// tasks all go to done if any is open, else all to open again. Headings, quotes, code and
+    /// rules are left alone, and blank lines count only when the line is the one asked about.
+    fn task_edits_over(&self, first: usize, last: usize) -> Vec<(usize, TaskEdit)> {
+        let idx = &self.index;
+        let single = first == last;
+        // (line, its state if a task, where its marker or its words start).
+        let mut lines: Vec<(usize, Option<bool>, usize)> = Vec::new();
+        for l in first..=last {
+            let Some(style) = self.styles.get(l) else { continue };
+            let info = idx.lines[l];
+            let s = idx.line_str(l);
+            let chars = |bytes: usize| s[..bytes].chars().count();
+            match style.kind {
+                BlockKind::Task { done } => lines.push((l, Some(done), info.char_start + chars(style.hidden_prefix - 3))),
+                BlockKind::List => lines.push((l, None, info.char_start + chars(style.spans[0].0.end))),
+                BlockKind::Paragraph => lines.push((l, None, info.char_start + chars(s.len() - s.trim_start().len()))),
+                BlockKind::Blank if single => lines.push((l, None, info.char_start)),
+                _ => {}
+            }
+        }
+        let all_tasks = lines.iter().all(|(_, s, _)| s.is_some());
+        let any_open = lines.iter().any(|(_, s, _)| *s == Some(false));
+        lines
+            .into_iter()
+            .map(|(l, state, at)| {
+                let edit = match state {
+                    Some(_) => TaskEdit::State { at, done: all_tasks && any_open },
+                    None => TaskEdit::Make { at, text: if self.styles[l].kind == BlockKind::List { "[ ] " } else { "- [ ] " } },
+                };
+                (l, edit)
+            })
+            .collect()
+    }
+
+    fn task_edits(&self) -> Option<Vec<(usize, TaskEdit)>> {
+        let (a, b) = self.task_lines()?;
+        Some(self.task_edits_over(a, b))
+    }
+
+    /// Whether ⌘↩ would change anything here: the Edit menu's item is greyed otherwise.
+    fn task_allowed(&self) -> bool {
+        self.task_edits().is_some_and(|e| !e.is_empty())
+    }
+
+    /// What the right-click menu's task item says here; `None` where it would do nothing.
+    pub fn task_menu_label(&self) -> Option<&'static str> {
+        let edits = self.task_edits()?;
+        if edits.is_empty() {
+            return None;
+        }
+        Some(if edits.iter().any(|(_, e)| matches!(e, TaskEdit::Make { .. })) {
+            tr!("Make Task")
+        } else if edits.iter().any(|(_, e)| matches!(e, TaskEdit::State { done: true, .. })) {
+            tr!("Mark Done")
+        } else {
+            tr!("Mark Not Done")
+        })
+    }
+
+    fn toggle_task(&mut self, _: &ToggleTask, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(edits) = self.task_edits() {
+            self.apply_task_edits(edits, cx);
+        }
+    }
+
+    /// One undo step; the caret and the selection stay with their words, and the page doesn't scroll.
+    fn apply_task_edits(&mut self, edits: Vec<(usize, TaskEdit)>, cx: &mut Context<Self>) {
+        if edits.is_empty() {
+            return;
+        }
+        let (sel, reversed) = (self.sel.clone(), self.reversed);
+        let shift = |mut c: usize| {
+            for (_, e) in &edits {
+                if let TaskEdit::Make { at, text } = e {
+                    if *at <= c {
+                        c += text.chars().count();
+                    }
+                }
+            }
+            c
+        };
+        let mut edits: Vec<(Range<usize>, &str)> = edits
+            .iter()
+            .map(|(_, e)| match e {
+                TaskEdit::Make { at, text } => (*at..*at, *text),
+                TaskEdit::State { at, done } => (*at..*at + 1, if *done { "x" } else { " " }),
+            })
+            .collect();
+        // From the end, so the offsets before each edit still hold.
+        edits.reverse();
+        let model = self.model.clone();
+        let ok = model.update(cx, |m, cx| {
+            m.edit(cx, |d| {
+                d.break_undo_group();
+                for (r, t) in &edits {
+                    d.replace(r.clone(), t)?;
+                }
+                d.break_undo_group();
+                Ok(())
+            })
+            .is_ok()
+        });
+        if !ok {
+            return;
+        }
+        self.index_version = 0;
+        self.refresh_index(cx);
+        let (a, b) = (self.off_marker(shift(sel.start)), self.off_marker(shift(sel.end)));
+        self.sel = a.min(b)..a.max(b);
+        self.reversed = reversed;
+        self.last_typing = None;
+        self.autoscroll = false;
+        self.pause_blink();
+        cx.emit(ViewEvent::Edited);
+        cx.notify();
+    }
+
     fn show_character_palette(&mut self, _: &ShowCharacterPalette, window: &mut Window, _: &mut Context<Self>) {
         window.show_character_palette();
     }
@@ -2419,6 +2706,13 @@ impl TextView {
                 cx.emit(ViewEvent::OpenGroup(id));
                 return;
             }
+            // A click on a task's mark ticks it: the caret and the selection stay where they were.
+            if self.private_mask(cx).is_none() {
+                if let Some(line) = self.task_at(e.position) {
+                    self.apply_task_edits(self.task_edits_over(line, line), cx);
+                    return;
+                }
+            }
         }
         let on_note = self.comment_rects.borrow().iter().find(|(_, b, tick)| (if *tick { b.dilate(px(5.)) } else { *b }).contains(&e.position)).map(|(id, _, _)| *id);
         if let Some(id) = on_note {
@@ -2560,6 +2854,11 @@ impl TextView {
             self.over_dots = over_dots;
             cx.notify();
         }
+        let over_task = if inside { self.task_at(p) } else { None };
+        if over_task != self.hovered_task {
+            self.hovered_task = over_task;
+            cx.notify();
+        }
         let over_sel = inside && self.over_selection(&layout, p, cx);
         if over_sel != self.over_sel {
             self.over_sel = over_sel;
@@ -2620,6 +2919,21 @@ impl TextView {
     pub fn comment_under(&self, p: Point<Pixels>) -> Option<CommentId> {
         let layout = self.layout.as_ref()?;
         self.comment_at(p, Some(layout.index_for(p)))
+    }
+
+    /// The task line whose mark is under `p`.
+    pub fn task_at(&self, p: Point<Pixels>) -> Option<usize> {
+        if self.mode != Mode::Page {
+            return None;
+        }
+        let layout = self.layout.as_ref()?;
+        let y = p.y - layout.origin.y;
+        let li = match layout.lines.binary_search_by(|b| b.y.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Less)) {
+            Ok(i) => i,
+            Err(0) => return None,
+            Err(i) => i - 1,
+        };
+        (y <= layout.lines[li].y + layout.lines[li].height && layout.mark(li).is_some_and(|m| m.bounds.contains(&p))).then_some(li)
     }
 
     fn mark_at(&self, p: Point<Pixels>) -> Option<doc_model::CutId> {
@@ -2911,7 +3225,14 @@ impl EntityInputHandler for TextView {
             // `new_sel` is in UTF-16 units relative to the inserted text.
             let units: Vec<usize> = text.chars().scan(0, |acc, ch| { *acc += ch.len_utf16(); Some(*acc) }).collect();
             let to_char = |u: usize| units.iter().take_while(|x| **x <= u).count();
-            self.sel = r.start + to_char(s.start)..r.start + to_char(s.end);
+            let (a, b) = (r.start + to_char(s.start), r.start + to_char(s.end));
+            if a == b {
+                let c = self.off_marker(a);
+                self.sel = c..c;
+            } else {
+                let (a, b) = (self.snap_task_edge(a), self.snap_task_edge(b));
+                self.sel = a.min(b)..a.max(b);
+            }
         }
         cx.notify();
     }
@@ -2981,7 +3302,7 @@ impl Render for TextView {
             .aria_description(self.a11y_description(cx))
             .key_context(ctx)
             .track_focus(&self.focus)
-            .cursor(if self.over_dots || self.over_chip {
+            .cursor(if self.over_dots || self.over_chip || self.hovered_task.is_some() {
                 CursorStyle::PointingHand
             } else if self.over_sel || self.press_in_sel.is_some() {
                 CursorStyle::Arrow
@@ -3056,6 +3377,8 @@ impl Render for TextView {
                 .size_full()
                 .on_action(cx.listener(Self::bold))
                 .on_action(cx.listener(Self::italic))
+                // Only where it would change something: the Edit menu's item is greyed elsewhere.
+                .when(self.task_allowed(), |el| el.on_action(cx.listener(Self::toggle_task)))
                 .on_action(cx.listener(Self::cycle_next))
                 .on_action(cx.listener(Self::cycle_prev))
                 .on_action(cx.listener(Self::cycle_at_caret_next))
@@ -3313,7 +3636,17 @@ impl TextView {
                 spans: Vec::new(),
                 hidden_prefix: 0,
             });
-            let hide = style.hidden_prefix > 0 && !(focused_page && caret_line == li);
+            let task = match style.kind {
+                BlockKind::Task { done } => Some(done),
+                _ => None,
+            };
+            // A task's `[ ] ` is never shaped, so its words stand where a list item's do; the
+            // mark is drawn in the list marker's place (`Layout::mark_bounds`).
+            let skip = task.map(|_| style.hidden_prefix - 4..style.hidden_prefix);
+            let bullet = task.is_some() && s.trim_start().as_bytes().first().is_some_and(|c| matches!(c, b'-' | b'*' | b'+'));
+            let to_sh = |b: usize| skip.as_ref().map_or(b, |r| if b >= r.end { b - r.len() } else if b > r.start { r.start } else { b });
+            let to_src = |b: usize| skip.as_ref().map_or(b, |r| if b >= r.start { b + r.len() } else { b });
+            let hide = skip.is_none() && style.hidden_prefix > 0 && !(focused_page && caret_line == li);
             let level = match style.kind {
                 BlockKind::Heading(l) if hand_headings => Some(l),
                 _ => None,
@@ -3325,7 +3658,7 @@ impl TextView {
                 .map(|c| ts.advance(regular_id, line_size, c).map_or(char_w * (line_size / m.font_size), |a| a.width))
                 .fold(px(0.), |a, b| a + b);
             // Shown, the `# ` hangs left of the column so the title doesn't move.
-            let hang = style.hidden_prefix > 0 && self.mode == Mode::Page && prefix_w <= margin;
+            let hang = skip.is_none() && style.hidden_prefix > 0 && self.mode == Mode::Page && prefix_w <= margin;
             let line_range = info.char_start..info.char_start + info.char_len;
             // Attribute boundaries, in bytes within the line.
             let mut cuts = vec![0, s.len()];
@@ -3355,6 +3688,9 @@ impl TextView {
             }
             cuts.sort_unstable();
             cuts.dedup();
+            // From here a byte is of the shaped text.
+            let mut cuts: Vec<usize> = cuts.iter().map(|&b| to_sh(b)).collect();
+            cuts.dedup();
             let mut runs = Vec::new();
             let mut key = std::hash::DefaultHasher::new();
             s.hash(&mut key);
@@ -3363,11 +3699,12 @@ impl TextView {
                 if a >= b {
                     continue;
                 }
+                let (sa, sb) = (to_src(a), to_src(b));
                 let span = style
                     .spans
                     .iter()
                     .rev()
-                    .find(|(r, _)| r.start <= a && b <= r.end)
+                    .find(|(r, _)| r.start <= sa && sb <= r.end)
                     .map(|(_, k)| *k);
                 let mut weight = FontWeight::NORMAL;
                 let mut fstyle = FontStyle::Normal;
@@ -3379,7 +3716,8 @@ impl TextView {
                 if matches!(style.kind, BlockKind::Heading(_)) && level.is_none() {
                     weight = FontWeight::BOLD;
                 }
-                if style.kind == BlockKind::Quote {
+                // A quote's and a done task's words are a step quieter.
+                if style.kind == BlockKind::Quote || task == Some(true) {
                     color = c(theme::text_2());
                 }
                 let mut underline = None;
@@ -3400,8 +3738,12 @@ impl TextView {
                 if style.kind == BlockKind::Rule {
                     color = c(theme::faint());
                 }
-                let ca_ = info.char_start + s[..a].chars().count();
-                if hide && b <= style.hidden_prefix {
+                let ca_ = info.char_start + s[..sa].chars().count();
+                if hide && sb <= style.hidden_prefix {
+                    color.a = 0.;
+                }
+                // A bullet task's dash gives way to its mark; a number stays.
+                if bullet && b <= skip.as_ref().map_or(0, |r| r.start) {
                     color.a = 0.;
                 }
                 let in_r = |r: &Range<usize>| r.start <= ca_ && ca_ < r.end;
@@ -3421,7 +3763,7 @@ impl TextView {
                     let k = 1. - (1. - k) * (1. - k);
                     ghost_factor = from + (to - from) * k;
                 }
-                let line_alpha = zen.iter().rev().find(|z| z.0 <= a).map_or(1., |z| z.1);
+                let line_alpha = zen.iter().rev().find(|z| z.0 <= sa).map_or(1., |z| z.1);
                 color.a *= ghost_factor * line_alpha;
                 if let Some(u) = underline.as_mut().and_then(|u| u.color.as_mut()) {
                     u.a *= line_alpha;
@@ -3449,14 +3791,19 @@ impl TextView {
             let set = matches!(style.kind, BlockKind::Paragraph | BlockKind::Quote);
             let justify_line = justify && set;
             let line_lang = lang.filter(|_| set);
-            let keep = typed_word.clone().filter(|_| line_lang.is_some() && li == caret_line);
+            let keep = typed_word.clone().filter(|_| line_lang.is_some() && li == caret_line).map(|r| to_sh(r.start)..to_sh(r.end));
             (justify_line, line_lang.map(|l| l.code()), keep.clone()).hash(&mut key);
             let k = key.finish();
             let shaped = if let Some(sh) = cache.get(&k) {
                 sh.clone()
             } else {
                 // The shaper gives a tab no width: a space (one byte, so offsets hold) shows the split.
-                let text: SharedString = s.replace('\t', " ").into();
+                let flat = s.replace('\t', " ");
+                let text: SharedString = match &skip {
+                    Some(r) => format!("{}{}", &flat[..r.start], &flat[r.end..]),
+                    None => flat,
+                }
+                .into();
                 let mut wrapped = ts
                     .shape_text(text, line_size, &runs, Some(wrap), None)
                     .ok()
@@ -3478,8 +3825,8 @@ impl TextView {
                     .iter()
                     .enumerate()
                     .map(|(i, st)| Row {
-                        start: *st,
-                        end: starts.get(i + 1).copied().unwrap_or(s.len()),
+                        start: to_src(*st),
+                        end: starts.get(i + 1).copied().map_or(s.len(), to_src),
                         x0: ul.x_for_index(*st),
                         hyphen: hyphenated.get(i) == Some(&true),
                     })
@@ -3489,18 +3836,19 @@ impl TextView {
                     .enumerate()
                     .filter(|(_, r)| r.hyphen)
                     .filter_map(|(i, r)| {
+                        let end = to_sh(r.end);
                         let mut at = 0;
                         let run = runs.iter().find(|run| {
                             at += run.len;
-                            at >= r.end
+                            at >= end
                         })?;
                         let run = TextRun { len: 1, underline: None, ..run.clone() };
                         let line = ts.shape_line("-".into(), line_size, &[run], None);
-                        Some((i, ul.x_for_index(r.end) - r.x0, line))
+                        Some((i, ul.x_for_index(end) - r.x0, line))
                     })
                     .collect();
                 let colors = runs.iter().map(|r| (r.len, r.color)).collect();
-                Rc::new(ShapedLine { wrapped, rows, hyphens, colors })
+                Rc::new(ShapedLine { wrapped, rows, hyphens, colors, skip: skip.clone() })
             };
             used.insert(k, shaped.clone());
             let rows = shaped.rows.len().max(1);
@@ -3803,6 +4151,7 @@ impl Element for PageElement {
         let drop_span = view.drop_span.clone();
         let in_cut = view.cut_being_edited(window);
         let hovered_mark = view.hovered_mark;
+        let hovered_task = view.hovered_task;
         let comments = view.comments.clone();
         let comment_lit = {
             let (hovered, writing) = (view.hovered_comment, view.editing_comment);
@@ -3944,6 +4293,12 @@ impl Element for PageElement {
                         paint_mask(&layout.mask_shapes(b, *look, shown), window);
                     }
                     None => paint_line_text(&layout, b, window, cx),
+                }
+                // A task's mark, in its list marker's place.
+                if private.is_none() {
+                    if let Some(mark) = layout.mark(b.line) {
+                        paint_task_mark(&mark, matches!(b.kind, BlockKind::Task { done: true }), hovered_task == Some(b.line), b.alpha_at(0), window);
+                    }
                 }
             }
 
@@ -4278,6 +4633,7 @@ impl TextView {
         self.goal_x = None;
         self.hovered_group = None;
         self.hovered_mark = None;
+        self.hovered_task = None;
         self.wheel = None;
         self.hover_char = None;
         self.drag = None;
@@ -4365,6 +4721,38 @@ fn paint_dot(center: Point<Pixels>, r: Pixels, filled: bool, color: Hsla, window
         window.paint_quad(
             quad(b, r, transparent_black(), px(0.9), color, BorderStyle::Solid),
         );
+    }
+}
+
+/// A task's mark: an open task's dot where its dash was, a done one's cross over it, drawn in
+/// the text's ink (the accent under the pointer).
+fn paint_task_mark(mark: &TaskMark, done: bool, hovered: bool, alpha: f32, window: &mut Window) {
+    let color = ca(if hovered { theme::accent() } else { theme::text() }, alpha);
+    let fs = mark.font_size;
+    let c = mark.centre;
+    if !done {
+        let r = fs * 0.16;
+        window.paint_quad(fill(Bounds::new(point(c.x - r, c.y - r), size(r * 2., r * 2.)), color).corner_radii(r));
+        return;
+    }
+    // Two strokes of a pen, a little bowed, their ends rounded.
+    let (s, w) = (fs * 0.36, (fs * 0.075).max(px(1.2)));
+    let (r, k) = (w / 2., 1. / 2f32.sqrt());
+    let (bow_x, bow_y) = (fs * 0.05, fs * 0.03);
+    let corners = [(c.x - s, c.y - s, c.x + s, c.y + s), (c.x + s, c.y - s, c.x - s, c.y + s)];
+    let mut pb = PathBuilder::stroke(w);
+    for (x0, y0, x1, y1) in corners {
+        let (ux, uy) = (f32::from(x1 - x0).signum(), f32::from(y1 - y0).signum());
+        pb.move_to(point(x0 + r * k * ux, y0 + r * k * uy));
+        pb.curve_to(point(x1 - r * k * ux, y1 - r * k * uy), point(c.x + bow_x, c.y + bow_y));
+    }
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
+    }
+    for (x0, y0, x1, y1) in corners {
+        for (x, y) in [(x0, y0), (x1, y1)] {
+            paint_dot(point(x, y), r, true, color, window);
+        }
     }
 }
 

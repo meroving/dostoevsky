@@ -24,6 +24,7 @@ mod project_settings;
 mod sentences;
 mod smoke;
 mod spelling;
+mod tasks;
 mod themes;
 mod welcome;
 mod whats_new;

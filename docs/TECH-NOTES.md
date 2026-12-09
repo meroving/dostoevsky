@@ -73,6 +73,8 @@ gpui-kit offers `Textarea` (plain multi-line input) and `Editor` (a code editor 
 | Text input | `impl EntityInputHandler for PageView` + `window.handle_input(&focus, ElementInputHandler::new(bounds, view), cx)` in paint. This gives IME marked text, dictation, emoji and accent popovers. (Follow GPUI's `input` example and gpui-component's `Input` source.) |
 | Hover chip | A separate absolutely-positioned `div` overlay (`deferred(anchored()...)`) rather than painted text, so it uses theme components |
 
+A task's brackets (`- [ ] `, `- [x] `, and the same after `*`, `+` or a number) are never drawn. Layout skips the four characters `[ ] ` or `[x] ` so the words share a list item's edge; a bullet's dash is invisible and the mark (• open, × done) sits where it was, an ordered task keeps its number and centres the mark in the space before `[`. The caret and a click land on the words; ← from there goes to the previous line; a selection that crosses the line includes the marker, and ⌫ at the words drops `[ ] ` and leaves the note. A journal counts open tasks on each day and in the foot; the total opens Find on those tasks, nearest day first.
+
 **M0 spike (do first):** a minimal `PageElement` that edits one paragraph with IME, selection, a wavy underline and ↑/↓ cycling. This settles R1 before anything else is built on it.
 
 ## 4. Chrome: gpui-kit components

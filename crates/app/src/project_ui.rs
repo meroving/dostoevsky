@@ -52,6 +52,8 @@ pub struct Facts {
     pub paragraphs: usize,
     pub first_line: String,
     pub reading: Option<(prose::Lang, prose::Stats)>,
+    /// Open tasks in the file. Zero draws nothing on a journal row.
+    pub open: usize,
 }
 
 /// `line`: asked for by a section's "+" line, and typed into where that line is.
@@ -131,7 +133,7 @@ pub enum Row {
     /// `detail`: its words, or for the notes how many files. `aside`: fainter, after the title.
     Head { title: String, aside: Option<String>, dir: PathBuf, detail: Option<String>, collapsed: Option<bool> },
     /// `loose`: a file listed as not in the book (or journal).
-    File { path: PathBuf, no: String, label: String, detail: String, placeholder: bool, loose: bool },
+    File { path: PathBuf, no: String, label: String, detail: String, placeholder: bool, loose: bool, open: usize },
     /// Not a file, so ↑/↓ and ⌘[ ⌘] pass it by.
     Add { dir: PathBuf, after: Option<PathBuf>, what: Adds },
 }
@@ -206,14 +208,17 @@ fn facts_of(path: &Path, stamp: SystemTime) -> Option<Facts> {
     if lines.peek().is_some_and(|l| day.is_some_and(|d| d.is_heading(l))) {
         lines.next();
     }
-    let first_line = lines
-        .map(|l| l.trim_start_matches(['#', '>', '-', '*', ' ']).trim())
-        .find(|l| !l.is_empty())
-        .unwrap_or_default()
-        .to_string();
+    let first_line = lines.map(preview_line).find(|l| !l.is_empty()).unwrap_or_default();
     let chars = clean.chars().filter(|c| *c != '\n').count();
     let reading = prose::reading(&clean);
-    Some(Facts { stamp, words: english::word_count(&clean), chars, paragraphs: paragraph_count(&clean), first_line, reading })
+    let open = english::open_task_count(&clean);
+    Some(Facts { stamp, words: english::word_count(&clean), chars, paragraphs: paragraph_count(&clean), first_line, reading, open })
+}
+
+/// A journal row's first line, with a task's brackets left out the way a date heading is.
+fn preview_line(line: &str) -> String {
+    let line = english::task_marker(line).map(|m| &line[m.end..]).unwrap_or(line);
+    line.trim_start_matches(['#', '>', '-', '*', ' ']).trim().to_string()
 }
 
 pub fn paragraph_count(text: &str) -> usize {
@@ -237,8 +242,29 @@ impl ProjectWindow {
         }
     }
 
+    /// Open tasks, the page's own count ahead of the disk. `None` until the file has been read.
+    fn open_of(&self, path: &Path, live: Option<(&Path, usize)>) -> Option<usize> {
+        match live {
+            Some((p, n)) if p == path => Some(n),
+            _ => self.facts.get(path).map(|f| f.open),
+        }
+    }
+
+    fn open_total(&self, live: Option<(&Path, usize)>) -> usize {
+        let mut n: usize = self.tree.main.iter().flat_map(|g| g.entries.iter()).filter_map(|e| self.open_of(&e.path, live)).sum();
+        // Today, before its file exists, is a placeholder row rather than an entry.
+        if let Some((path, k)) = live {
+            let listed = self.tree.main.iter().flat_map(|g| g.entries.iter()).any(|e| e.path == path);
+            let day = path.file_stem().and_then(|s| project::parse_day(&s.to_string_lossy()));
+            if !listed && day.is_some() {
+                n += k;
+            }
+        }
+        n
+    }
+
     /// `live` is the page's own count, ahead of the disk.
-    pub fn rows(&self, today: Day, live: Option<(&Path, usize)>) -> Vec<Row> {
+    pub fn rows(&self, today: Day, live: Option<(&Path, usize)>, live_open: Option<(&Path, usize)>) -> Vec<Row> {
         let groups = &self.tree.main;
         let journal = self.tree.kind == Kind::Journal;
         let plain = self.tree.kind == Kind::Folder;
@@ -246,7 +272,7 @@ impl ProjectWindow {
         let today_missing = journal && self.tree.entry_for_day(today).is_none();
         if today_missing && !groups.first().and_then(|g| g.entries.first()).and_then(|e| e.day).is_some_and(|d| (d.year, d.month) == (today.year, today.month)) {
             rows.push(Row::Head { title: today.month_title(), aside: None, dir: self.tree.root.clone(), detail: None, collapsed: None });
-            rows.push(self.today_row(today));
+            rows.push(self.today_row(today, live_open));
         }
         // A folder's top-level line follows its top-level files, ahead of the subfolders (each
         // of which has its own): after the last one it read as the subfolder's.
@@ -270,7 +296,7 @@ impl ProjectWindow {
                 rows.push(Row::Head { title, aside: None, dir: g.dir.clone(), detail: words.map(group_thousands), collapsed: collapsible.then_some(collapsed) });
             }
             if i == 0 && today_missing && rows.len() == 1 {
-                rows.push(self.today_row(today));
+                rows.push(self.today_row(today, live_open));
             }
             if collapsed {
                 continue;
@@ -278,12 +304,13 @@ impl ProjectWindow {
             for e in &g.entries {
                 let row = if journal {
                     let label = self.facts.get(&e.path).map(|f| f.first_line.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| "…".into());
-                    Row::File { path: e.path.clone(), no: e.day.map(Day::label).unwrap_or_default(), label, detail: String::new(), placeholder: false, loose: false }
+                    let open = self.open_of(&e.path, live_open).unwrap_or(0);
+                    Row::File { path: e.path.clone(), no: e.day.map(Day::label).unwrap_or_default(), label, detail: String::new(), placeholder: false, loose: false, open }
                 } else {
                     let detail = if plain { when(e.modified) } else { self.words(&e.path, live).map(group_thousands).unwrap_or_default() };
                     // A folder's row shows the whole name, `01-` and all: no number beside it.
                     let no = if plain { String::new() } else { e.number.map(|n| n.to_string()).unwrap_or_default() };
-                    Row::File { path: e.path.clone(), no, label: e.label.clone(), detail, placeholder: false, loose: false }
+                    Row::File { path: e.path.clone(), no, label: e.label.clone(), detail, placeholder: false, loose: false, open: 0 }
                 };
                 rows.push(row);
             }
@@ -312,7 +339,7 @@ impl ProjectWindow {
             if !collapsed {
                 for e in &self.tree.loose {
                     let detail = self.words(&e.path, live).map(group_thousands).unwrap_or_default();
-                    rows.push(Row::File { path: e.path.clone(), no: String::new(), label: e.label.clone(), detail, placeholder: false, loose: true });
+                    rows.push(Row::File { path: e.path.clone(), no: String::new(), label: e.label.clone(), detail, placeholder: false, loose: true, open: 0 });
                 }
             }
         }
@@ -352,7 +379,7 @@ impl ProjectWindow {
                     }
                     for e in &g.entries {
                         let detail = self.words(&e.path, live).map(group_thousands).unwrap_or_default();
-                        rows.push(Row::File { path: e.path.clone(), no: String::new(), label: e.label.clone(), detail, placeholder: false, loose: false });
+                        rows.push(Row::File { path: e.path.clone(), no: String::new(), label: e.label.clone(), detail, placeholder: false, loose: false, open: 0 });
                     }
                     if g.title.is_some() {
                         rows.push(Row::Add { dir: g.dir.clone(), after: g.entries.last().map(|e| e.path.clone()), what: Adds::Note });
@@ -396,12 +423,14 @@ impl ProjectWindow {
         }
     }
 
-    fn today_row(&self, today: Day) -> Row {
-        Row::File { path: self.tree.today_path(today), no: today.label(), label: tr!("today…").into(), detail: String::new(), placeholder: true, loose: false }
+    fn today_row(&self, today: Day, live_open: Option<(&Path, usize)>) -> Row {
+        let path = self.tree.today_path(today);
+        let open = self.open_of(&path, live_open).unwrap_or(0);
+        Row::File { path, no: today.label(), label: tr!("today…").into(), detail: String::new(), placeholder: true, loose: false, open }
     }
 
     fn visible_files(&self, today: Day) -> Vec<PathBuf> {
-        self.rows(today, None)
+        self.rows(today, None, None)
             .into_iter()
             .filter_map(|r| match r {
                 Row::File { path, .. } => Some(path),
@@ -1106,7 +1135,7 @@ impl Workspace {
     fn scroll_list_to_page(&mut self, cx: &mut Context<Self>) {
         let path = self.model.read(cx).path.clone();
         let Some(p) = &self.project else { return };
-        let rows = p.rows(Day::today(), None);
+        let rows = p.rows(Day::today(), None, None);
         let Some(i) = rows.iter().position(|r| matches!(r, Row::File { path: q, .. } if Some(q) == path.as_ref())) else { return };
         let y: f32 = LIST_PT + rows[..i].iter().map(row_height).sum::<f32>();
         let view = f32::from(p.scroll.bounds().size.height);
@@ -1738,12 +1767,15 @@ impl Workspace {
         let m = self.model.read(cx);
         let current = m.path.clone();
         let live_words = m.counts(None).words;
+        let live_open = english::open_task_count(&m.doc.text());
         let live = current.as_deref().map(|q| (q, live_words));
+        let live_tasks = current.as_deref().map(|q| (q, live_open));
         let today = Day::today();
         let empty = p.tree.is_empty();
         let kind = p.tree.kind;
-        let rows = p.rows(today, live);
+        let rows = p.rows(today, live, live_tasks);
         let summary = p.summary(live);
+        let open_total = (kind == Kind::Journal).then(|| p.open_total(live_tasks)).filter(|n| *n > 0);
         let notes: HashSet<PathBuf> = p.tree.notes.iter().flat_map(|g| g.entries.iter()).map(|e| e.path.clone()).collect();
         let notes_key = p.tree.notes_dir.is_some().then(|| p.notes_key());
         let drop_at = if cx.has_active_drag() { p.drop_at.clone() } else { None };
@@ -1863,7 +1895,7 @@ impl Workspace {
                         placed = true;
                     }
                 }
-                Row::File { path, no, label, detail, placeholder, loose } => {
+                Row::File { path, no, label, detail, placeholder, loose, open } => {
                     let on = current.as_ref() == Some(&path);
                     let note = notes.contains(&path);
                     let journal = kind == Kind::Journal && !note && !loose;
@@ -1951,6 +1983,24 @@ impl Workspace {
                             )
                             .when(!detail.is_empty(), |d| {
                                 d.child(div().flex_none().text_size(px(10.5)).text_color(if on { c(theme::muted()) } else { c(theme::faint()) }).child(detail.clone()))
+                            })
+                            .when(open > 0, |d| {
+                                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                let n = open.to_string();
+                                d.child(
+                                    div()
+                                        .id(SharedString::from(format!("open-{name}")))
+                                        .flex_none()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.))
+                                        .text_size(px(11.))
+                                        .text_color(if on { c(theme::text_2()) } else { c(theme::muted()) })
+                                        .aria_label(n.clone())
+                                        .child(div().size(px(5.)).flex_none().rounded_full().bg(c(theme::text())))
+                                        .child(n)
+                                        .test_support(),
+                                )
                             })
                             .when(over_above, |d| d.child(line(true)))
                             .when(over_below, |d| d.child(line(false)))
@@ -2149,6 +2199,21 @@ impl Workspace {
                     .flex_col()
                     .gap_1()
                     .when(!empty, |d| d.child(div().id("project-summary").aria_label(summary.clone()).text_color(c(theme::text_2())).child(summary).test_support()))
+                    .when_some(open_total, |d, n| {
+                        let label = trn!("{n} open", "{n} open", n, n = group_thousands(n));
+                        d.child(
+                            div()
+                                .id("project-open")
+                                .w_full()
+                                .cursor_pointer()
+                                .text_color(c(theme::text_2()))
+                                .hover(|s| s.text_color(c(theme::text())))
+                                .aria_label(label.clone())
+                                .child(label)
+                                .on_click(cx.listener(|this, _, w, cx| this.find_open_tasks(w, cx)))
+                                .test_support(),
+                        )
+                    })
                     .when_some(hint.filter(|_| !empty || editing.is_some()), |d, hint| d.child(div().text_color(c(theme::faint())).child(hint))),
             )
             .child(foot);

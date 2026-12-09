@@ -27,11 +27,13 @@ pub struct FindOptions {
     pub notes: bool,
     pub case: bool,
     pub words: bool,
+    /// The query names open tasks; the matches are their words, not the field's text.
+    pub open_tasks: bool,
 }
 
 impl Default for FindOptions {
     fn default() -> Self {
-        FindOptions { ghosts: true, alternatives: true, drawer: true, notes: true, case: false, words: false }
+        FindOptions { ghosts: true, alternatives: true, drawer: true, notes: true, case: false, words: false, open_tasks: false }
     }
 }
 
@@ -90,14 +92,18 @@ pub enum Spot {
 
 /// In reading order: the page, each hidden version where its group sits, then the scraps.
 pub fn spots(s: &Searchable, q: &str, o: &FindOptions) -> Vec<Spot> {
-    let mut keyed: Vec<(usize, Spot)> = find_matches(&s.page, q, o.case, o.words)
+    if !o.open_tasks && q.is_empty() {
+        return Vec::new();
+    }
+    let ranges = |text: &str| if o.open_tasks { open_task_ranges(text) } else { find_matches(text, q, o.case, o.words) };
+    let mut keyed: Vec<(usize, Spot)> = ranges(&s.page)
         .into_iter()
         .filter(|r| o.ghosts || !s.in_ghost(r))
         .map(|r| (r.start, Spot::Page(r)))
         .collect();
     if o.alternatives {
         for (group, variant, at, text) in &s.hidden {
-            keyed.extend(find_matches(text, q, o.case, o.words).into_iter().map(|range| (*at, Spot::Hidden { group: *group, variant: *variant, range })));
+            keyed.extend(ranges(text).into_iter().map(|range| (*at, Spot::Hidden { group: *group, variant: *variant, range })));
         }
     }
     // Stable: page matches before a hidden version starting at the same place.
@@ -105,8 +111,30 @@ pub fn spots(s: &Searchable, q: &str, o: &FindOptions) -> Vec<Spot> {
     let mut out: Vec<Spot> = keyed.into_iter().map(|(_, s)| s).collect();
     if o.drawer {
         for (note, text) in s.scraps.iter().enumerate() {
-            out.extend(find_matches(text, q, o.case, o.words).into_iter().map(|range| Spot::Scrap { note, range }));
+            out.extend(ranges(text).into_iter().map(|range| Spot::Scrap { note, range }));
         }
+    }
+    out
+}
+
+/// The words of each open task, in char offsets. An empty task's range is its marker.
+fn open_task_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\n', '\r']);
+        if english::task_done(body) == Some(false) {
+            if let Some(m) = english::task_marker(body) {
+                let words = at + body[..m.end].chars().count();
+                let end = at + body.chars().count();
+                if words < end {
+                    out.push(words..end);
+                } else if m.start < m.end {
+                    out.push(at + body[..m.start].chars().count()..words);
+                }
+            }
+        }
+        at += line.chars().count();
     }
     out
 }
@@ -343,7 +371,13 @@ impl FindBar {
             v
         });
         cx.subscribe(&query, |this: &mut FindBar, _, e: &ViewEvent, cx| match e {
-            ViewEvent::Edited => cx.emit(FindEvent::Updated),
+            ViewEvent::Edited => {
+                // Typing leaves the named search and looks for the field's text.
+                if this.opts.open_tasks && this.query.read(cx).field_text() != tr!("open tasks") {
+                    this.opts.open_tasks = false;
+                }
+                cx.emit(FindEvent::Updated);
+            },
             ViewEvent::Confirm if this.list_open => cx.emit(FindEvent::Fold),
             ViewEvent::Confirm => cx.emit(FindEvent::Next),
             ViewEvent::Arrow(d) if this.list_open => cx.emit(if *d < 0 { FindEvent::Previous } else { FindEvent::Next }),

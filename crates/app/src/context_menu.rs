@@ -281,6 +281,12 @@ impl ContextMenu {
         self.items.splice(at..at, insert);
     }
 
+    /// Immediately above Cut: what ⌘↩ will do to the line under the pointer.
+    pub fn add_task_item(&mut self, label: &str) {
+        let at = self.items.iter().position(|i| i.as_ref().is_some_and(|i| i.label.as_ref() == tr!("Cut"))).unwrap_or(self.items.len());
+        self.items.insert(at, item(label, ToggleTask));
+    }
+
     pub fn project_row(path: std::path::PathBuf, kind: crate::project::Kind, place: crate::project_ui::Place, at: Point<Pixels>) -> Self {
         use crate::project::Kind;
         use crate::project_ui::Place;

@@ -28,6 +28,7 @@ Status: draft 2 (2026-10-22). Implements PRD FILE-2, FILE-5 and FILE-6. Implemen
 ```
 
 - Encoding: UTF-8, no BOM, `\n` line endings (on read, `\r\n` is accepted and normalised).
+- A task is a GitHub task-list item: `- [ ] ` open, `- [x] ` done, also with `*`, `+` or `1.` and with `[X]`. The page draws a mark; the file keeps the brackets.
   *(impl)* A file whose line breaks are **all** `\r\n` is normalised and written back with `\r\n`; a BOM is stripped and written back. Mixed line endings are left as they are. So a plain file round-trips byte for byte.
 - **Trailer:** the longest run of *recognised* comment blocks at the very end of the file, separated only by blank lines. A block is recognised if its opening line is exactly `<!-- dostoevsky:overflow` or matches `<!-- dostoevsky:meta v<N>`. Comments anywhere else are part of the body and left alone.
 - Order on write: overflow, then meta. On read, either order is accepted.
