@@ -1013,6 +1013,10 @@
     "{n} archivo numerado",
     "{n} archivos numerados"
   ],
+  "{n} task": [
+    "{n} tarea",
+    "{n} tareas"
+  ],
   "{n} open": [
     "{n} pendiente",
     "{n} pendientes"

@@ -1013,6 +1013,10 @@
     "{n} fichier numéroté",
     "{n} fichiers numérotés"
   ],
+  "{n} task": [
+    "{n} tâche",
+    "{n} tâches"
+  ],
   "{n} open": [
     "{n} en attente",
     "{n} en attente"

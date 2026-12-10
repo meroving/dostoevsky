@@ -194,13 +194,13 @@ fn a_journal_counts_open_tasks_and_the_total_finds_them() {
     assert_eq!(ui.element("open-2020-01-01.md").label(), Some("2"));
     assert!(!ui.has_element("open-none.md"));
     assert_eq!(ui.element("row-2020-01-02.md").label(), Some("Landlord"), "the row skips the brackets");
-    assert_eq!(ui.element("project-open").label(), Some("4 open"));
+    assert_eq!(ui.element("project-open").label(), Some("4 tasks"));
 
     ui.caret_at(words_of(&ui, "Call"));
     ui.keys("cmd-enter");
     assert!(ui.text().contains("[x] Call"));
     assert!(!ui.has_element(format!("open-{}", today.file_name())), "a day with nothing open shows nothing");
-    assert_eq!(ui.element("project-open").label(), Some("3 open"));
+    assert_eq!(ui.element("project-open").label(), Some("3 tasks"));
 
     ui.click_id("project-open");
     let (query, scope, tasks) = ui.read(|ws, cx| {
@@ -242,11 +242,11 @@ fn a_cut_task_leaves_the_open_count() {
     let mut ui = Ui::open_folder(&d.0);
     ui.draw();
     assert_eq!(ui.element(format!("open-{}", today.file_name())).label(), Some("2"));
-    assert_eq!(ui.element("project-open").label(), Some("3 open"));
+    assert_eq!(ui.element("project-open").label(), Some("3 tasks"));
     ui.select_text("- [ ] Call");
     ui.keys("cmd-/");
     assert_eq!(ui.element(format!("open-{}", today.file_name())).label(), Some("1"), "a cut task is not open");
-    assert_eq!(ui.element("project-open").label(), Some("2 open"));
+    assert_eq!(ui.element("project-open").label(), Some("2 tasks"));
 }
 
 #[test]

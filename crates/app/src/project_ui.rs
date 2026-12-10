@@ -2200,20 +2200,26 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .when(!empty, |d| d.child(div().id("project-summary").aria_label(summary.clone()).text_color(c(theme::text_2())).child(summary).test_support()))
-                    .when_some(open_total, |d, n| {
-                        let label = trn!("{n} open", "{n} open", n, n = group_thousands(n));
-                        d.child(
+                    .when(!empty, |d| {
+                        // The open tasks share the summary's line: "24 entries · 5 340 words · 5 tasks".
+                        let tasks = open_total.map(|n| {
+                            let label = trn!("{n} task", "{n} tasks", n, n = group_thousands(n));
                             div()
                                 .id("project-open")
-                                .w_full()
                                 .cursor_pointer()
-                                .text_color(c(theme::text_2()))
                                 .hover(|s| s.text_color(c(theme::text())))
                                 .aria_label(label.clone())
                                 .child(label)
                                 .on_click(cx.listener(|this, _, w, cx| this.find_open_tasks(w, cx)))
-                                .test_support(),
+                                .test_support()
+                        });
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .text_color(c(theme::text_2()))
+                                .child(div().id("project-summary").aria_label(summary.clone()).child(summary).test_support())
+                                .when_some(tasks, |d, t| d.child("\u{a0}·\u{a0}").child(t)),
                         )
                     })
                     .when_some(hint.filter(|_| !empty || editing.is_some()), |d, hint| d.child(div().text_color(c(theme::faint())).child(hint))),
