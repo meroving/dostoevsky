@@ -863,6 +863,9 @@ impl FindBar {
             .flex()
             .flex_col()
             .max_h(px(440.))
+            // Out to the bar's edges, as the summary: a scroll list clips its footer's mx -8.
+            .mx(px(-8.))
+            .px(px(8.))
             .overflow_y_scroll()
             .track_scroll(&self.list_scroll)
             .children(rows)

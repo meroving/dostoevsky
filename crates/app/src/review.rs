@@ -463,7 +463,9 @@ impl Workspace {
             .min_h_0()
             .gap_2()
             .child(head)
-            .child(div().id("review-pass-list").flex().flex_col().flex_1().min_h_0().overflow_y_scroll().children(list))
+            // A scroll list clips to its own box: it reaches 8 px past the text on each side so the
+            // rows' outdented highlights (mx -8) show instead of ending flush with the numbers.
+            .child(div().id("review-pass-list").flex().flex_col().flex_1().min_h_0().mx(px(-8.)).px(px(8.)).overflow_y_scroll().children(list))
             .when(state == AiState::NoModel, |d| {
                 d.child(
                     div()
@@ -643,7 +645,7 @@ impl Workspace {
                 self.lab.scroll.scroll_to_item(i);
             }
         }
-        let list = div().id("review-list").flex().flex_col().flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.lab.scroll).children(rows).test_support();
+        let list = div().id("review-list").flex().flex_col().flex_1().min_h_0().mx(px(-8.)).px(px(8.)).overflow_y_scroll().track_scroll(&self.lab.scroll).children(rows).test_support();
         // Close: the text and its groups stay as they are; the list and the marks go.
         let clear = div().flex().flex_none().pt(px(4.)).child(
             button("review-close", tr!("Close"), false)
