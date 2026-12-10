@@ -530,6 +530,24 @@ impl Layout {
         })
     }
 
+    /// A done task's words as rows of ink, each with the height its strike crosses at (the
+    /// mark's middle): what the pen line goes through.
+    pub(crate) fn struck_rows(&self, line: usize) -> Vec<(Bounds<Pixels>, Pixels)> {
+        let Some(b) = self.line_box(line).filter(|b| !b.gap) else { return Vec::new() };
+        let (Some(skip), Some(mark)) = (b.shaped.skip.as_ref(), self.mark(line)) else { return Vec::new() };
+        let s = self.index.line_str(line);
+        let words = &s[skip.end.min(s.len())..];
+        let lead = words.len() - words.trim_start().len();
+        let info = self.index.lines[line];
+        let start = info.char_start + s[..skip.end + lead].chars().count();
+        let end = info.char_start + s.trim_end().chars().count();
+        if start >= end {
+            return Vec::new();
+        }
+        let mid = mark.centre.y - (self.origin.y + b.y);
+        self.ink_rects(start..end).into_iter().map(|r| (r, r.top() + mid)).collect()
+    }
+
     pub(crate) fn rects(&self, range: Range<usize>, full_rows: bool) -> Vec<Bounds<Pixels>> {
         self.row_rects(range, full_rows, false)
     }
@@ -4331,7 +4349,14 @@ impl Element for PageElement {
                 // A task's mark, in its list marker's place. Private mode hides the dash, so the
                 // mark is what shows that the line is a task.
                 if let Some(mark) = layout.mark(b.line) {
-                    paint_task_mark(&mark, matches!(b.kind, BlockKind::Task { done: true }), hovered_task == Some(b.line), b.alpha_at(0), window);
+                    let done = matches!(b.kind, BlockKind::Task { done: true });
+                    paint_task_mark(&mark, done, hovered_task == Some(b.line), b.alpha_at(0), window);
+                    // A done task's words are crossed off with a pen line, row by row.
+                    if done {
+                        for (i, (r, y)) in layout.struck_rows(b.line).into_iter().enumerate() {
+                            paint_strike(r.left(), r.right(), y, mark.font_size, (b.line * 31 + i) as u64, ca(theme::text_2(), b.alpha_at(0)), window);
+                        }
+                    }
                 }
             }
 
@@ -4786,6 +4811,27 @@ fn paint_task_mark(mark: &TaskMark, done: bool, hovered: bool, alpha: f32, windo
         for (x, y) in [(x0, y0), (x1, y1)] {
             paint_dot(point(x, y), r, true, color, window);
         }
+    }
+}
+
+/// A pen line through a done task's row: overhanging the words a little, rising gently left to
+/// right, never quite straight.
+fn paint_strike(x0: Pixels, x1: Pixels, y: Pixels, fs: Pixels, seed: u64, color: Hsla, window: &mut Window) {
+    if x1 - x0 < px(2.) {
+        return;
+    }
+    let (x0, x1) = (x0 - fs * 0.1, x1 + fs * 0.15);
+    let w = (fs * 0.07).max(px(1.2));
+    let rise = fs * (0.17 + jitter(seed, 0) * 0.06);
+    let (y0, y1) = (y + rise * 0.45, y - rise * 0.55);
+    let at = |t: f32| y0 + (y1 - y0) * t;
+    let xm = x0 + (x1 - x0) * 0.5;
+    let mut pb = PathBuilder::stroke(w);
+    pb.move_to(point(x0, y0));
+    pb.curve_to(point(xm, at(0.5)), point(x0 + (x1 - x0) * 0.25, at(0.5) + fs * (0.04 + jitter(seed, 1) * 0.03)));
+    pb.curve_to(point(x1, y1), point(x0 + (x1 - x0) * 0.75, at(0.5) - fs * (0.03 + jitter(seed, 2) * 0.03)));
+    if let Ok(path) = pb.build() {
+        window.paint_path(path, color);
     }
 }
 
