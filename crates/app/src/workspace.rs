@@ -57,6 +57,8 @@ pub struct Workspace {
     pub(crate) drawer: Option<crate::overflow::Drawer>,
     pub(crate) cuts_scope: crate::cuts_panel::Scope,
     pub(crate) context_menu: Option<crate::context_menu::ContextMenu>,
+    /// The top menu's rows as last drawn, separators too: a submenu opens beside its row.
+    pub(crate) menu_rows: std::rc::Rc<std::cell::RefCell<Vec<Bounds<Pixels>>>>,
     /// Off the Mac, the menus drawn in the header.
     pub(crate) menu_bar: crate::menu_bar::MenuBar,
     pub(crate) count_open: bool,
@@ -182,6 +184,7 @@ impl Workspace {
             comment_found: None,
             comment_files: Default::default(),
             context_menu: None,
+            menu_rows: Default::default(),
             menu_bar: crate::menu_bar::MenuBar::new(cx),
             count_open: false,
             spring: None,

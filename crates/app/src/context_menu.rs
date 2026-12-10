@@ -733,14 +733,15 @@ impl Workspace {
     }
 
     pub fn render_context_menu(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rows = self.menu_rows.clone();
         let menu = self.context_menu.as_ref()?;
         // The menus it was opened from, each under the next.
         let mut chain = vec![menu];
         while let Some(m) = chain.last().and_then(|m| m.under.as_deref()) {
             chain.push(m);
         }
-        let under: Vec<AnyElement> = chain.iter().enumerate().skip(1).rev().map(|(depth, m)| Self::menu_box(m, depth, cx)).collect();
-        let top = Self::menu_box(menu, 0, cx);
+        let under: Vec<AnyElement> = chain.iter().enumerate().skip(1).rev().map(|(depth, m)| Self::menu_box(m, depth, None, cx)).collect();
+        let top = Self::menu_box(menu, 0, Some(rows), cx);
         Some(
             div()
                 .id("context-menu-backdrop")
@@ -765,7 +766,8 @@ impl Workspace {
     /// One menu's box. `depth` 0 is the menu taking clicks; the ones it was opened from are drawn
     /// under it, and a press on one closes the menus over it (on a recent row, a right press opens
     /// that row's).
-    fn menu_box(menu: &ContextMenu, depth: usize, cx: &mut Context<Self>) -> AnyElement {
+    /// `measure` keeps where the rows landed (the top menu's, for its submenus).
+    fn menu_box(menu: &ContextMenu, depth: usize, measure: Option<std::rc::Rc<std::cell::RefCell<Vec<Bounds<Pixels>>>>>, cx: &mut Context<Self>) -> AnyElement {
         let top = depth == 0;
         let at = menu.at;
         let corner = if menu.up { Anchor::BottomLeft } else { Anchor::TopLeft };
@@ -792,7 +794,7 @@ impl Workspace {
                         .rounded(px(5.))
                         .text_color(if enabled { c(theme::menu_text()) } else { c(theme::menu_disabled()) })
                         .when(enabled && top, |d| d.cursor_pointer().hover(|d| d.bg(c(theme::menu_hover()))))
-                        .when(top, |d| d.on_click(cx.listener(move |this, e: &ClickEvent, window, cx| this.run_menu_item(i, e.position(), window, cx))))
+                        .when(top, |d| d.on_click(cx.listener(move |this, _, window, cx| this.run_menu_item(i, window, cx))))
                         .child(
                             div()
                                 .flex()
@@ -860,7 +862,10 @@ impl Workspace {
                     .child(text)
                     .test_support()
             }))
-            .children(rows)
+            .child(div().map(|d| match measure {
+                Some(m) => d.on_children_prepainted(move |b, _, _| *m.borrow_mut() = b),
+                None => d,
+            }).children(rows))
             .test_support();
         deferred(anchored().anchor(corner).position(at).snap_to_window().child(panel)).into_any_element()
     }
@@ -894,17 +899,21 @@ impl Workspace {
             .iter()
             .position(|it| it.as_ref().is_some_and(|it| it.label.as_ref() == label))
             .unwrap_or_else(|| panic!("no menu item {label:?}"));
-        let at = menu.at;
-        self.run_menu_item(i, at, window, cx);
+        self.run_menu_item(i, window, cx);
     }
 
-    /// `click` is where the item was clicked: a submenu opens beside it.
-    fn run_menu_item(&mut self, i: usize, click: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn run_menu_item(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         // A submenu keeps this menu open under it.
         if let Some(Some(Item { command: Some(Command::Submenu(sub)), .. })) = self.context_menu.as_ref().and_then(|m| m.items.get(i)) {
             let items = sub.items();
             let Some(menu) = self.context_menu.take() else { return };
-            let at = point(menu.at.x.max(click.x - px(160.)) + px(300.), click.y - px(18.));
+            // Beside its row, whichever part of the row was clicked: the first item level with it.
+            let rows = self.menu_rows.borrow();
+            let at = match rows.get(i).filter(|_| rows.len() == menu.items.len()) {
+                Some(row) => point(row.right() + px(2.), row.top() - px(6.)),
+                None => point(menu.at.x + px(300.), menu.at.y),
+            };
+            drop(rows);
             self.context_menu = Some(ContextMenu { at, heading: None, items, up: false, under: Some(Box::new(menu)), from_bar: false });
             cx.notify();
             return;

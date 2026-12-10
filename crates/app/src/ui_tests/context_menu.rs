@@ -1,4 +1,5 @@
 use crate::ui_tests::{MenuItem, Ui};
+use gpui_kit::{point, px, MouseButton};
 
 const DOC: &str = "Most of the friction in writing comes from choosing too early.\n";
 
@@ -126,6 +127,30 @@ fn ctx_1_inside_a_paragraph_offers_both() {
     assert_eq!(ui.menu_labels()[0], "Open alternatives for this paragraph", "esc goes back to the menu under it");
     ui.menu("Open alternatives for this paragraph");
     assert_eq!(ui.sidebar(), Some(g));
+}
+
+/// A submenu opens beside its row, level with it, wherever on the row the click was.
+#[test]
+fn a_submenu_opens_beside_its_row_wherever_it_is_clicked() {
+    let mut sub_at = Vec::new();
+    for dx in [0.1, 0.5, 0.95] {
+        let mut ui = Ui::open(DOC);
+        ui.make_group("friction", &["drag"]);
+        ui.caret_at(0);
+        ui.right_click_text("drag");
+        let i = ui.menu_labels().iter().position(|l| l == "AI").expect("an AI item");
+        // Separators are rows too.
+        let i = ui.read(|ws, _| ws.context_menu.as_ref().unwrap().items.iter().enumerate().filter(|(_, it)| it.is_some()).nth(i).unwrap().0);
+        let row = ui.element(("menu", i)).bounds();
+        let menu = ui.element("context-menu").bounds();
+        ui.click(point(row.left() + row.size.width * dx, row.top() + px(3.)), MouseButton::Left);
+        assert_eq!(ui.menu_labels()[0], "AI alternatives for “drag”");
+        let sub = ui.element("context-menu").bounds();
+        assert!(sub.left() >= menu.right() - px(6.) && sub.left() <= menu.right() + px(2.), "beside it: {sub:?} {menu:?}");
+        assert!((sub.top() - (row.top() - px(6.))).abs() < px(1.), "level with its row: {sub:?} {row:?}");
+        sub_at.push(sub.origin);
+    }
+    assert!(sub_at.windows(2).all(|w| w[0] == w[1]), "the same place each time: {sub_at:?}");
 }
 
 /// ALT-17
