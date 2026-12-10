@@ -628,8 +628,24 @@ pub struct PageOwn {
 }
 
 impl PageOwn {
+    /// The settings Preferences shows under a project's Writing; the rest are its Page (dsky-xgvl).
+    pub const WRITING: [&'static str; 5] = ["zen_writing", "typewriter", "private_mode", "smart_punctuation", "spell_check"];
+
     pub fn is_empty(&self) -> bool {
         *self == PageOwn::default()
+    }
+
+    /// How many of Writing's settings (`writing`), or of Page's, the project has of its own.
+    pub fn count(&self, writing: bool) -> usize {
+        self.names().iter().filter(|n| Self::WRITING.contains(n) == writing).count()
+    }
+
+    /// Writing's settings (`writing`), or Page's, back to following Preferences.
+    pub fn clear(&mut self, writing: bool) {
+        macro_rules! clear {
+            ($($f:ident),*) => { $( if Self::WRITING.contains(&stringify!($f)) == writing { self.$f = None; } )* };
+        }
+        own_fields!(clear);
     }
 
     /// `p` with this project's own settings over it.
@@ -871,5 +887,20 @@ mod tests {
         own.split(&p, &after, &mut g);
         assert_eq!((own.font_size, g.font_size), (Some(19.), general.font_size));
         assert_eq!((own.typewriter, g.typewriter), (None, !general.typewriter));
+    }
+
+    /// Preferences shows a project's own settings as Page and Writing (dsky-xgvl): counted and put
+    /// back one section at a time.
+    #[test]
+    fn a_project_page_counts_and_clears_by_section() {
+        let mut own = PageOwn { font_size: Some(15.), alignment: Some(Alignment::Left), private_mode: Some(true), ..PageOwn::default() };
+        assert_eq!((own.count(false), own.count(true)), (2, 1));
+        own.clear(false);
+        assert_eq!(own, PageOwn { private_mode: Some(true), ..PageOwn::default() });
+        own.clear(true);
+        assert!(own.is_empty());
+        // WRITING names real fields.
+        let writing = PageOwn { zen_writing: Some(true), typewriter: Some(true), private_mode: Some(true), smart_punctuation: Some(true), spell_check: Some(SpellCheck::Off), ..PageOwn::default() };
+        assert_eq!(writing.names(), PageOwn::WRITING);
     }
 }

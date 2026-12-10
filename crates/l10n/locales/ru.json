@@ -1490,8 +1490,6 @@
   ],
   "Couldn't save the project’s settings: {error}": "Не удалось сохранить настройки проекта: {error}",
   "No hyphens": "Без переносов",
-  "PAGE": "СТРАНИЦА",
   "Use General’s Settings": "Взять из «Основных»",
-  "WRITING": "ПИСЬМО",
   "{project}: {value}": "{project}: {value}"
 }

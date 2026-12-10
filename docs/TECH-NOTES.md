@@ -586,9 +586,14 @@ Full reference, file format and VS Code mapping: [THEMES.md](THEMES.md).
   left out). `ProjectWindow::page` reaches the page as `TextView::own` (`Workspace::publish_project`),
   and `TextView::prefs` / `Workspace::page_prefs` lay it over General (`PageOwn::on`) for layout,
   Zen, Private mode, typewriter, smart quotes, spelling and Export's Page style; every other setting
-  stays General's. Preferences → Project's PAGE and WRITING groups lead each row with Default
-  (`own_chips`), *Use General's Settings* clears them all, and Page and Writing note a row the
-  project overrides ("the idiot: 21", `own_note`). ⌘= / ⌘− / ⌘0, View → Text and the Zen, Typewriter
+  stays General's. In Preferences the project has a group of its own under the sidebar's divider
+  (dsky-xgvl): its name opens its own page (`PrefSection::Project`: type, notes, date, and WINDOW's
+  Appearance and Theme), and an indented Page and Writing (`ProjectPage`, `ProjectWriting`) repeat
+  the app's sections of those names with Default leading each row (`own_chips`), counting the rows
+  it sets (`PageOwn::count`, split by `PageOwn::WRITING`). A row's *follows General* opens the app's
+  section; *Use General's Settings* clears only its own section (`PageOwn::clear`); and the app's
+  Page and Writing note a row the project overrides ("the idiot: 21", `own_note`), which opens the
+  project's section. ⌘= / ⌘− / ⌘0, View → Text and the Zen, Typewriter
   and Private toggles change what the window shows (`Workspace::set_page`, `PageOwn::split`): the
   project's own value when it has one, else General's; `FrontWindow::page` ticks them.
 - **A window's own appearance:** the app's appearance is still forced from General

@@ -28,7 +28,7 @@ fn foot_in_a_project() {
     assert_eq!(ui.sheet(), Some("prefs"));
     assert!(ui.has_element("nav-project"));
     ui.click_id("nav-project");
-    assert!(ui.has_element("project-settings-name") && ui.has_element(("project-type", 0usize)));
+    assert!(ui.element("nav-project").selected() == Some(true) && ui.has_element(("project-type", 0usize)));
 }
 
 #[test]

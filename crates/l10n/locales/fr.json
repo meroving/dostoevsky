@@ -1398,8 +1398,6 @@
   ],
   "Couldn't save the project’s settings: {error}": "Impossible d’enregistrer les réglages du projet : {error}",
   "No hyphens": "Sans césure",
-  "PAGE": "PAGE",
   "Use General’s Settings": "Reprendre ceux de Général",
-  "WRITING": "ÉCRITURE",
   "{project}: {value}": "{project} : {value}"
 }

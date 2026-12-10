@@ -1,5 +1,6 @@
-//! A project's own page and writing settings (dsky-w8tl): Preferences → Project's PAGE and WRITING
-//! groups, the window that wears them, and what the menus and keys change in a project window.
+//! A project's own page and writing settings (dsky-w8tl): its own Page and Writing under its name in
+//! Preferences' sidebar (dsky-xgvl), the window that wears them, and what the menus and keys change in
+//! a project window.
 
 use super::prefs::scroll_to;
 use super::{TempDir, Ui};
@@ -37,13 +38,18 @@ fn a_project_sets_its_own_page_in_project_settings() {
     let general = ui.read(|_, cx| Prefs::get(cx).clone());
     assert_eq!(general.font_size, 19.);
     ui.click_id("project-title");
+    assert_eq!(ui.element("nav-project").selected(), Some(true), "the project's own page");
+    assert!(!ui.has_element(("own-size", 0usize)), "Page's rows are Page's");
+    ui.click_id("nav-project-page");
     assert_eq!(ui.element(("own-size", 0usize)).selected(), Some(true), "Default until chosen");
     assert!(!ui.has_element("project-use-general"), "nothing to put back yet");
 
     click(&mut ui, ("own-size", 4usize));
     click(&mut ui, ("own-paragraphs", 2usize));
+    assert!(ui.has_element("own-size-caption") && ui.has_element("own-column-caption"));
+    ui.click_id("nav-project-writing");
     click(&mut ui, ("own-private", 1usize));
-    assert_eq!(ui.element(("own-size", 4usize)).selected(), Some(true));
+    assert_eq!(ui.read(|ws, _| (ws.project_page().count(false), ws.project_page().count(true))), (2, 1), "Page 2, Writing 1 in the sidebar");
     let text = settings_text(&d);
     assert!(text.contains("font_size = \"21.0\"") && text.contains("paragraphs = \"indented\"") && text.contains("private_mode = \"true\""), "{text}");
     assert_eq!(crate::project::page(&d.0), PageOwn { font_size: Some(21.), paragraphs: Some(crate::prefs::ParagraphLook::Indented), private_mode: Some(true), ..PageOwn::default() });
@@ -55,22 +61,35 @@ fn a_project_sets_its_own_page_in_project_settings() {
     assert!(ui.read(|ws, cx| ws.page.read(cx).private_mask(cx).is_some()));
     assert_eq!(ui.read(|ws, cx| ws.page_prefs(cx).font_size), 21.);
 
-    // Page says what the project has of its own; the note opens Project.
+    // Page says what the project has of its own; the note opens the project's own Page, or Writing.
     ui.keys("cmd-,");
     ui.click_id("nav-page");
     assert!(ui.has_element("own-note-font_size") && ui.has_element("own-note-paragraphs"));
     assert!(!ui.has_element("own-note-column_chars"), "a row the project follows looks as before");
     ui.click_id("own-note-font_size");
-    assert!(ui.has_element(("own-size", 4usize)), "back in Project");
+    assert_eq!(ui.element("nav-project-page").selected(), Some(true));
+    assert_eq!(ui.element(("own-size", 4usize)).selected(), Some(true));
+    // …and a row it follows links back to the app's Page.
+    click(&mut ui, "own-column-caption");
+    assert_eq!(ui.element("nav-page").selected(), Some(true));
+    ui.click_id("nav-writing");
+    click(&mut ui, "own-note-private_mode");
+    assert_eq!(ui.element("nav-project-writing").selected(), Some(true));
 
-    // Default puts one row back; Use General's Settings puts them all back, and keeps the theme.
+    // Default puts one row back; Use General's Settings puts back its section only, and keeps the theme.
     click(&mut ui, ("own-private", 0usize));
     assert!(!settings_text(&d).contains("private_mode"));
+    assert!(!ui.has_element("project-use-general"), "nothing left in Writing");
+    click(&mut ui, ("own-smart", 2usize));
     ui.update_window(|ws, _, cx| ws.set_project_look(|l| l.writing = Some("manuscript".into()), cx));
+    ui.click_id("nav-project-page");
     click(&mut ui, "project-use-general");
-    assert!(crate::project::page(&d.0).is_empty());
+    assert_eq!(crate::project::page(&d.0), PageOwn { smart_punctuation: Some(false), ..PageOwn::default() }, "Writing's stays");
     let text = settings_text(&d);
     assert!(!text.contains("font_size") && text.contains("theme = \"manuscript\""), "{text}");
+    ui.click_id("nav-project-writing");
+    click(&mut ui, "project-use-general");
+    assert!(crate::project::page(&d.0).is_empty());
     ui.keys("escape");
     assert!((line_height(&ui) - 19. * general.line_spacing).abs() < 1.5);
 }

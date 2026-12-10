@@ -22,8 +22,17 @@ pub enum PrefSection {
     Writing,
     Editing,
     Ai,
-    /// Only in a project window.
+    /// Only in a project window: the project's own page (its type, notes, look), then its own Page
+    /// and Writing, which mirror the app's sections of those names (dsky-xgvl).
     Project,
+    ProjectPage,
+    ProjectWriting,
+}
+
+impl PrefSection {
+    pub fn is_project(self) -> bool {
+        matches!(self, PrefSection::Project | PrefSection::ProjectPage | PrefSection::ProjectWriting)
+    }
 }
 
 pub enum Sheet {
@@ -729,7 +738,7 @@ impl Workspace {
     fn render_prefs(&mut self, section: PrefSection, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, AnyElement) {
         let p = Prefs::get(cx).clone();
         let in_project = self.project.is_some();
-        let section = if section == PrefSection::Project && !in_project { PrefSection::General } else { section };
+        let section = if section.is_project() && !in_project { PrefSection::General } else { section };
         let stacked = window.viewport_size().width < PREFS_STACKED_BELOW;
         let title = div()
             .flex()
@@ -738,18 +747,27 @@ impl Workspace {
             .child(div().flex_1())
             .children(shortcut_label(&ShowPreferences, cx).map(|k| div().text_color(c(theme::faint())).child(k)))
             .into_any_element();
-        let nav_item = |id: &'static str, label: &'static str, s: PrefSection, badge: Option<&'static str>| {
+        // A section's entry; the project's own are indented under its name and count the rows it sets
+        // there, in the margin colour its notes on Page and Writing use (dsky-xgvl).
+        // The project's name is in the hand font and the accent, as the page names it, chosen or not.
+        let nav_item = |id: &'static str, label: SharedString, s: PrefSection, indent: bool, count: usize| {
             let on = s == section;
+            let name = s == PrefSection::Project;
             div()
                 .id(id)
                 .flex()
+                .items_center()
                 .gap_2()
                 .px_3()
-                .py_1p5()
+                .when(!name, |d| d.py_1p5())
+                .when(name, |d| d.py_0p5().font_family(theme::hand()).text_size(theme::hand_px(20.)).text_color(c(theme::accent())))
+                .when(indent && !stacked, |d| d.ml_3())
                 .rounded_md()
                 .cursor_pointer()
-                .when(on, |d| d.bg(c(theme::line())).text_color(c(theme::text())))
-                .when(!on, |d| d.text_color(c(theme::muted())).hover(|d| d.text_color(c(theme::text_2()))))
+                .when(on, |d| d.bg(c(theme::line())))
+                .when(on && !name, |d| d.text_color(c(theme::text())))
+                .when(!on && !name, |d| d.text_color(c(theme::muted())).hover(|d| d.text_color(c(theme::text_2()))))
+                .aria_selected(on)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.sheet = Some(Sheet::Prefs { section: s });
                     if s == PrefSection::Ai {
@@ -758,24 +776,32 @@ impl Workspace {
                     cx.notify();
                 }))
                 .child(label)
-                .children(badge.map(|b| div().px_1().rounded_sm().border_1().border_color(c(theme::faint())).text_size(px(9.)).child(b)))
-                .test_support()
+                .when(count > 0, |d| d.child(div().ml_auto().text_size(px(10.5)).text_color(c(theme::mark())).child(count.to_string())))
         };
+        let project = self.project.as_ref().map(|p| (crate::project::spoken(&crate::project::folder_name(&p.tree.root)), p.page.count(false), p.page.count(true)));
         let nav = div()
             .flex()
             .gap_1()
             .border_color(c(theme::line()))
-            .when(stacked, |d| d.flex_wrap().pb_3().border_b_1())
+            .when(stacked, |d| d.flex_wrap().items_center().pb_3().border_b_1())
             .when(!stacked, |d| d.w(px(200.)).flex_none().flex_col().pr_4().border_r_1())
-            .child(nav_item("nav-general", tr!("General"), PrefSection::General, None))
-            .child(nav_item("nav-page", tr!("Page"), PrefSection::Page, None))
-            .child(nav_item("nav-writing", tr!("Writing"), PrefSection::Writing, None))
-            .child(nav_item("nav-editing", tr!("Editing"), PrefSection::Editing, None))
-            .child(nav_item("nav-ai", tr!("AI"), PrefSection::Ai, None))
-            .when(in_project, |d| {
-                d.child(div().when(stacked, |d| d.w(px(1.)).mx_1()).when(!stacked, |d| d.h(px(1.)).my_2()).bg(c(theme::line())))
-                    .child(nav_item("nav-project", tr!("Project"), PrefSection::Project, None))
-            });
+            .child(nav_item("nav-general", tr!("General").into(), PrefSection::General, false, 0).test_support())
+            .child(nav_item("nav-page", tr!("Page").into(), PrefSection::Page, false, 0).test_support())
+            .child(nav_item("nav-writing", tr!("Writing").into(), PrefSection::Writing, false, 0).test_support())
+            .child(nav_item("nav-editing", tr!("Editing").into(), PrefSection::Editing, false, 0).test_support())
+            .child(nav_item("nav-ai", tr!("AI").into(), PrefSection::Ai, false, 0).test_support())
+            .children(project.map(|(name, page, writing)| {
+                // One group, so a wrapping strip keeps the project's entries together.
+                div()
+                    .flex()
+                    .gap_1()
+                    .when(stacked, |d| d.items_center())
+                    .when(!stacked, |d| d.flex_col())
+                    .child(div().when(stacked, |d| d.w(px(1.)).h(px(16.)).mx_2()).when(!stacked, |d| d.h(px(1.)).my_2()).bg(c(theme::line())))
+                    .child(nav_item("nav-project", name.into(), PrefSection::Project, false, 0).test_support())
+                    .child(nav_item("nav-project-page", tr!("Page").into(), PrefSection::ProjectPage, true, page).test_support())
+                    .child(nav_item("nav-project-writing", tr!("Writing").into(), PrefSection::ProjectWriting, true, writing).test_support())
+            }));
         let rows: Vec<AnyElement> = match section {
             PrefSection::General => self.general_rows(&p, crate::assist::get(cx).is_some_and(|a| a.menu == Some(crate::assist::PrefsMenu::Language)), cx),
             PrefSection::Page => self.page_rows(&p, cx),
@@ -878,6 +904,8 @@ impl Workspace {
             PrefSection::Editing => self.editing_rows(&p, cx),
             PrefSection::Ai => self.render_ai_prefs(cx),
             PrefSection::Project => self.project_rows(cx),
+            PrefSection::ProjectPage => self.project_page_rows(cx),
+            PrefSection::ProjectWriting => self.project_writing_rows(cx),
         };
         let body = div()
             .flex()
@@ -1101,43 +1129,47 @@ impl Workspace {
         .detach();
     }
 
-    /// Page: typography only, with the open document drawn above the rows so each change shows at once.
-    fn page_rows(&mut self, p: &Prefs, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The open document drawn as the page shows it, above Page's rows; with `own`, as a project's
+    /// own settings over General's show it (dsky-xgvl).
+    pub(crate) fn page_sample(&self, own: Option<crate::prefs::PageOwn>, cx: &mut Context<Self>) -> AnyElement {
         // A document too new or too short to show anything is stood in for by Dostoevsky.
         let doc = PageSample::of(&self.model.read(cx).doc.text()).filter(|s| s.para.text.chars().count() >= 80);
-        let (sample, caption) = match doc {
+        let (mut sample, caption) = match doc {
             Some(s) => (s, tr!("THE OPEN DOCUMENT")),
             None => (PageSample::excerpt(l10n::current()), tr!("A PASSAGE FROM DOSTOEVSKY")),
         };
-        let mut rows = Vec::new();
-        rows.push(
-            div()
-                .id("page-sample")
-                .relative()
-                .mb(px(10.))
-                .rounded_lg()
-                .border_1()
-                .border_color(c(theme::line()))
-                .bg(c(theme::bg()))
-                .pt(px(14.))
-                .px(px(22.))
-                .pb(px(16.))
-                .child(
-                    div()
-                        .id("page-sample-caption")
-                        .absolute()
-                        .top(px(7.))
-                        .right(px(10.))
-                        .text_size(px(10.5))
-                        .text_color(c(theme::faint()))
-                        .aria_label(caption)
-                        .child(caption)
-                        .test_support(),
-                )
-                .child(sample)
-                .test_support()
-                .into_any_element(),
-        );
+        sample.own = own;
+        div()
+            .id("page-sample")
+            .relative()
+            .mb(px(10.))
+            .rounded_lg()
+            .border_1()
+            .border_color(c(theme::line()))
+            .bg(c(theme::bg()))
+            .pt(px(14.))
+            .px(px(22.))
+            .pb(px(16.))
+            .child(
+                div()
+                    .id("page-sample-caption")
+                    .absolute()
+                    .top(px(7.))
+                    .right(px(10.))
+                    .text_size(px(10.5))
+                    .text_color(c(theme::faint()))
+                    .aria_label(caption)
+                    .child(caption)
+                    .test_support(),
+            )
+            .child(sample)
+            .test_support()
+            .into_any_element()
+    }
+
+    /// Page: typography only, with the open document drawn above the rows so each change shows at once.
+    fn page_rows(&mut self, p: &Prefs, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut rows = vec![self.page_sample(None, cx)];
         rows.extend([
             row_noted(
                 tr!("Font"),
@@ -1420,6 +1452,8 @@ impl Workspace {
 struct PageSample {
     heading: Option<SampleBlock>,
     para: SampleBlock,
+    /// A project's own settings, drawn over General's.
+    own: Option<crate::prefs::PageOwn>,
     out: Rc<RefCell<Option<Rc<SampleLayout>>>>,
 }
 
@@ -1476,7 +1510,7 @@ impl PageSample {
         let para = (from..lines.len())
             .find(|&i| kind(i) == BlockKind::Paragraph && !shown(i).is_empty())
             .map(|i| SampleBlock { text: shown(i), level: None })?;
-        Some(PageSample { heading, para, out: Rc::new(RefCell::new(None)) })
+        Some(PageSample { heading, para, own: None, out: Rc::new(RefCell::new(None)) })
     }
 
     /// The opening of Crime and Punishment — the passage the welcome page tours with —
@@ -1553,6 +1587,7 @@ impl Element for PageSample {
         let out = self.out.clone();
         let heading = self.heading.clone();
         let para = self.para.clone();
+        let own = self.own.clone();
         let mut style = Style::default();
         style.size.width = relative(1.).into();
         let id = window.request_measured_layout(style, move |known, available, window, cx| {
@@ -1560,7 +1595,7 @@ impl Element for PageSample {
                 AvailableSpace::Definite(w) => w,
                 _ => px(300.),
             });
-            let p = Prefs::get(cx).clone();
+            let p = own.as_ref().map_or_else(|| Prefs::get(cx).clone(), |o| o.over(Prefs::get(cx)));
             let ts = window.text_system().clone();
             let regular = Font { features: FontFeatures::disable_ligatures(), ..font(p.font_family.clone()) };
             let char_w = crate::view::average_letter(|ch| ts.advance(ts.resolve_font(&regular), px(p.font_size), ch).ok().map(|s| s.width)).unwrap_or(px(p.font_size * 0.6));

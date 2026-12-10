@@ -1197,7 +1197,7 @@ fn project_settings_change_the_type_and_rename_nothing() {
     assert!(ui.has_element("project-mark"), "a book's mark");
     ui.click_id("project-title");
     assert_eq!(ui.sheet(), Some("prefs"));
-    assert!(ui.has_element("project-settings-name"), "on the Project section");
+    assert_eq!(ui.element("nav-project").selected(), Some(true), "on the project's own page");
     ui.click_id(("project-type", 2usize));
     assert_eq!(ui.read(|ws, _| ws.project_kind()), Some(Kind::Folder));
     assert_eq!(settings_of(&d).map(|s| s.kind), Some(Kind::Folder), "kept in the file that was there");
@@ -1541,7 +1541,7 @@ fn a_project_has_a_theme_of_its_own() {
     let d = book();
     let mut ui = Ui::open_folder(&d.0);
     ui.click_id("project-title");
-    assert!(ui.has_element("project-settings-name"));
+    assert_eq!(ui.element("nav-project").selected(), Some(true));
     assert_eq!(ui.element("project-theme-default").selected(), Some(true), "follows General until chosen");
     assert!(!ui.has_element("own-theme-note"));
 
@@ -1561,7 +1561,7 @@ fn a_project_has_a_theme_of_its_own() {
     assert_eq!(ui.element("theme-dostoevsky").selected(), Some(true));
     assert!(ui.has_element("own-theme-note"));
     ui.click_id("own-theme-link");
-    assert!(ui.has_element("project-settings-name"));
+    assert_eq!(ui.element("nav-project").selected(), Some(true));
 
     ui.click_id("project-theme-default");
     assert_eq!(theme_of(&d), None, "Default takes the line out");

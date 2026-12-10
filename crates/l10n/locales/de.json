@@ -1398,8 +1398,6 @@
   ],
   "Couldn't save the project’s settings: {error}": "Die Einstellungen des Projekts konnten nicht gesichert werden: {error}",
   "No hyphens": "Ohne Silbentrennung",
-  "PAGE": "SEITE",
   "Use General’s Settings": "Wie in „Allgemein“ einstellen",
-  "WRITING": "SCHREIBEN",
   "{project}: {value}": "{project}: {value}"
 }
