@@ -331,7 +331,7 @@ impl Workspace {
         });
         let sub = cx.subscribe_in(&field, window, Self::on_model_search);
         let focus = field.read(cx).focus.clone();
-        self.model_search = Some(ModelSearch { slot, field, at: None, scroll: ScrollHandle::new(), _sub: sub });
+        self.model_search = Some(ModelSearch { slot, field, at: None, follow: false, scroll: ScrollHandle::new(), _sub: sub });
         window.focus(&focus, cx);
         cx.refresh_windows();
     }
@@ -378,6 +378,7 @@ impl Workspace {
                     None => last,
                 };
                 s.at = Some(at as usize);
+                s.follow = true;
                 cx.refresh_windows();
             }
             ViewEvent::Confirm => {
@@ -404,9 +405,10 @@ impl Workspace {
 
     fn model_menu(&mut self, slot: Slot, current: Option<ModelRef>, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.model_query(cx);
-        let (field, at, scroll) = match &self.model_search {
-            Some(s) if s.slot == slot => (Some(s.field.clone()), s.at, Some(s.scroll.clone())),
-            _ => (None, None, None),
+        // Scroll to the keyboard's row only on the render after ↑↓ moved it, so the wheel can still scroll the list.
+        let (field, at, scroll, follow) = match &mut self.model_search {
+            Some(s) if s.slot == slot => (Some(s.field.clone()), s.at, Some(s.scroll.clone()), std::mem::take(&mut s.follow)),
+            _ => (None, None, None, false),
         };
         let lit = c(theme::accent());
         let mut items: Vec<AnyElement> = Vec::new();
@@ -493,7 +495,7 @@ impl Workspace {
                 Part::Error(e) => items.push(div().px_3().py_1().text_size(px(12.)).text_color(c(theme::danger())).child(e).into_any_element()),
             }
         }
-        if let (Some(i), Some(s)) = (at_child, &scroll) {
+        if let (true, Some(i), Some(s)) = (follow, at_child, &scroll) {
             s.scroll_to_item(i);
         }
         let search = field.map(|f| {
@@ -549,6 +551,8 @@ pub(crate) struct ModelSearch {
     pub field: Entity<TextView>,
     /// The row ↑↓ moved to, counting models only.
     pub at: Option<usize>,
+    /// ↑↓ moved `at`: the next render scrolls it into view.
+    follow: bool,
     scroll: ScrollHandle,
     _sub: Subscription,
 }
