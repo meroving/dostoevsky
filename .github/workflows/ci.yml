@@ -140,7 +140,7 @@ jobs:
 
       - name: It starts and stays open
         run: |
-          app="$(ls target/bundle/Dostoevsky-*-x86_64.AppImage)"
+          app="$(ls target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage)"
           export APPIMAGE_EXTRACT_AND_RUN=1 DOSTOEVSKY_SUPPORT_DIR="$RUNNER_TEMP/support"
           set +e
           timeout 20 xvfb-run -a "$app" > "$RUNNER_TEMP/app.log" 2>&1
