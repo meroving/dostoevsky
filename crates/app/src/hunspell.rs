@@ -21,7 +21,8 @@ struct Dictionary {
     #[cfg_attr(not(test), allow(dead_code))]
     name: String,
     dict: spellbook::Dictionary,
-    /// The letters of its `TRY` line: which words its guesses suit.
+    /// The letters of its `TRY` line (else of its words), lowercase: which words its guesses
+    /// suit, and which it can spell at all.
     letters: HashSet<char>,
 }
 
@@ -99,7 +100,13 @@ impl Hunspell {
         let known = [word, straight.as_str()].into_iter().any(|w| {
             learned.contains(w) || learned.contains(&w.to_lowercase()) || ignored.contains(w) || self.dicts.iter().any(|d| d.dict.check(w))
         });
-        known
+        known || self.foreign(word)
+    }
+
+    /// A word written in letters none of the dictionaries has, as Russian with only English
+    /// installed: there's nothing to spell it with, so it isn't underlined (dsky-fbso.25).
+    fn foreign(&self, word: &str) -> bool {
+        word.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).all(|c| !self.dicts.iter().any(|d| d.letters.contains(&c)))
     }
 }
 
@@ -236,7 +243,9 @@ fn open(dic: &Path) -> Result<(spellbook::Dictionary, HashSet<char>), String> {
     let encoding = encoding_of(&aff_bytes)?;
     let decode = |bytes: &[u8]| encoding.decode(bytes).0.into_owned();
     let (aff, dic) = (decode(&aff_bytes), decode(&dic_bytes));
-    let letters = aff.lines().find_map(|l| l.strip_prefix("TRY")).map(|t| t.trim().to_lowercase().chars().collect()).unwrap_or_default();
+    let tried: Option<HashSet<char>> = aff.lines().find_map(|l| l.strip_prefix("TRY")).map(|t| t.trim().to_lowercase().chars().collect());
+    // No TRY line: the letters its words are written in (past the first line, the count).
+    let letters = tried.filter(|l| !l.is_empty()).unwrap_or_else(|| dic.lines().skip(1).flat_map(|l| l.split('/').next().unwrap_or("").chars()).filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect());
     let dict = spellbook::Dictionary::new(&aff, &dic).map_err(|e| e.to_string())?;
     Ok((dict, letters))
 }
@@ -327,6 +336,23 @@ mod tests {
             assert!(!guesses.iter().any(|g| g.to_lowercase().starts_with("darn")), "{typo}: {guesses:?}");
         }
         assert!(speller.guesses("Thiss").contains(&"This".to_string()));
+    }
+
+    /// With only English, Russian and Japanese aren't underlined, English typos still are, and
+    /// a word mixing English letters with others is still spelled (dsky-fbso.25).
+    #[test]
+    fn words_in_letters_no_dictionary_has_are_not_underlined() {
+        let d = dir("foreign");
+        put(&d.0, "en_US", EN_AFF.as_bytes(), EN_DIC.as_bytes());
+        let speller = Hunspell::load(std::slice::from_ref(&d.0), &["en".into()], None).unwrap();
+        assert_eq!(wrong(&speller, "Трение и писмо, 摩擦は書くことから。"), Vec::<String>::new());
+        assert_eq!(wrong(&speller, "Most of the frction comes from писмо."), ["frction"]);
+        assert_eq!(wrong(&speller, "Most frctionЖ"), ["frctionЖ"]);
+        // A dictionary with no TRY line: the letters of its words.
+        let e = dir("foreign-notry");
+        put(&e.0, "en_US", b"SET UTF-8\n", b"2\nfriction\nwriting\n");
+        let speller = Hunspell::load(std::slice::from_ref(&e.0), &["en".into()], None).unwrap();
+        assert_eq!(wrong(&speller, "frction писмо"), ["frction"]);
     }
 
     #[test]
