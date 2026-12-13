@@ -3,10 +3,12 @@
 #
 #   scripts/shoot_readme.sh [shot…]       Needs macOS with a GPU (and ImageMagick to shrink them).
 #   APPEARANCE=light DEST=target/readme-light scripts/shoot_readme.sh [shot…]   the same shots on paper
+#   FULL=1 DEST=… scripts/shoot_readme.sh [shot…]   at the window's 2× pixels (2880×1800), not halved
 #
 # Each scripts/readme/<shot>.jsonl runs against a fresh copy of scripts/readme/sample.md
 # (or the book, for shots named project-*; or scripts/readme/book with the sample as its first
-# chapter, for the site's mode-* frames). AI shots talk to scripts/readme/stub_ai.py,
+# chapter, for the site's mode-* frames; or scripts/readme/journal for journal-*, its N.md files
+# dated N days before today). AI shots talk to scripts/readme/stub_ai.py,
 # a stand-in model on 127.0.0.1 that answers with canned replies: no key, no network.
 set -euo pipefail
 # English, whatever languages this Mac has (DOSTOEVSKY_LANG=ru for Russian shots).
@@ -63,6 +65,13 @@ JSON
     # The site's writing/editing frames: the sample as chapter 1 of a small book.
     doc="$work/on-writing"; cp -R scripts/readme/book "$doc"
     cp scripts/readme/sample.md "$doc/01-keep-the-words.md"
+  elif [[ $s == journal-* ]]; then
+    # A journal whose days end today, whenever the shot is taken: N.md is N days ago.
+    doc="$work/journal"; mkdir -p "$doc"; cp scripts/readme/journal/.dostoevsky "$doc/"
+    for f in scripts/readme/journal/[0-9]*.md; do
+      n=$(basename "$f" .md)
+      sed "s/{date}/$(date -v-"$n"d '+%A, %B %-d, %Y')/" "$f" > "$doc/$(date -v-"$n"d +%Y-%m-%d).md"
+    done
   else
     sample=scripts/readme/sample.md
     [[ $s == ai-* ]] && sample=scripts/readme/sample-ai.md
@@ -73,7 +82,7 @@ JSON
   for png in "$OUT/$s"*.png; do
     [ -f "$png" ] || continue
     # Half size (1440 px wide) keeps the repo light and is still sharp on GitHub.
-    magick "$png" -resize 50% -strip -define png:compression-level=9 "$DEST/$(basename "$png")"
+    magick "$png" -resize "$([ -n "${FULL:-}" ] && echo 100% || echo 50%)" -strip -define png:compression-level=9 "$DEST/$(basename "$png")"
     rm "$png"
   done
   echo "$s"

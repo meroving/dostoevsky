@@ -1,0 +1,8 @@
+// A book opened as a project: the chapter list with word counts beside the first chapter.
+{"wait": 300}
+{"first_open": "confirm"}
+{"wait": 300}
+{"keys": "cmd-p"}
+{"select": {"text": "Most of the", "at": "start"}}
+{"wait": 600}
+{"shot": "$OUT/mode-project.png"}

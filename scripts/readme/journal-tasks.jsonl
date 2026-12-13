@@ -1,0 +1,6 @@
+// A journal: days in the list with their open tasks, today's page with tasks done and to do.
+{"wait": 300}
+{"keys": "cmd-p"}
+{"select": {"text": "Tomorrow: the bridge", "at": "start"}}
+{"wait": 600}
+{"shot": "$OUT/journal-tasks.png"}
