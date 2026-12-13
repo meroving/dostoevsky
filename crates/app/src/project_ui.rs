@@ -130,8 +130,8 @@ fn row_height(row: &Row) -> f32 {
 
 #[derive(Clone, Debug)]
 pub enum Row {
-    /// `detail`: its words, or for the notes how many files. `aside`: fainter, after the title.
-    Head { title: String, aside: Option<String>, dir: PathBuf, detail: Option<String>, collapsed: Option<bool> },
+    /// `detail`: its words, or for the notes how many files.
+    Head { title: String, dir: PathBuf, detail: Option<String>, collapsed: Option<bool> },
     /// `loose`: a file listed as not in the book (or journal).
     File { path: PathBuf, no: String, label: String, detail: String, placeholder: bool, loose: bool, open: usize },
     /// Not a file, so ↑/↓ and ⌘[ ⌘] pass it by.
@@ -271,7 +271,7 @@ impl ProjectWindow {
         let mut rows = Vec::new();
         let today_missing = journal && self.tree.entry_for_day(today).is_none();
         if today_missing && !groups.first().and_then(|g| g.entries.first()).and_then(|e| e.day).is_some_and(|d| (d.year, d.month) == (today.year, today.month)) {
-            rows.push(Row::Head { title: today.month_title(), aside: None, dir: self.tree.root.clone(), detail: None, collapsed: None });
+            rows.push(Row::Head { title: today.month_title(), dir: self.tree.root.clone(), detail: None, collapsed: None });
             rows.push(self.today_row(today, live_open));
         }
         // A folder's top-level line follows its top-level files, ahead of the subfolders (each
@@ -293,7 +293,7 @@ impl ProjectWindow {
                 let words: Option<usize> = (!journal).then(|| g.entries.iter().filter_map(|e| self.words(&e.path, live)).sum());
                 // Today's heading above already says the year.
                 let title = if i == 0 && rows.len() == 2 { title.trim_end_matches(&format!(" {}", today.year)).to_string() } else { title.clone() };
-                rows.push(Row::Head { title, aside: None, dir: g.dir.clone(), detail: words.map(group_thousands), collapsed: collapsible.then_some(collapsed) });
+                rows.push(Row::Head { title, dir: g.dir.clone(), detail: words.map(group_thousands), collapsed: collapsible.then_some(collapsed) });
             }
             if i == 0 && today_missing && rows.len() == 1 {
                 rows.push(self.today_row(today, live_open));
@@ -335,7 +335,7 @@ impl ProjectWindow {
                 Kind::Journal => tr!("not in the journal"),
                 Kind::Folder => tr!("not in the folder"),
             };
-            rows.push(Row::Head { title: title.to_string(), aside: None, dir, detail: Some(group_thousands(words)), collapsed: Some(collapsed) });
+            rows.push(Row::Head { title: title.to_string(), dir, detail: Some(group_thousands(words)), collapsed: Some(collapsed) });
             if !collapsed {
                 for e in &self.tree.loose {
                     let detail = self.words(&e.path, live).map(group_thousands).unwrap_or_default();
@@ -352,12 +352,7 @@ impl ProjectWindow {
                 0 => tr!("empty").to_string(),
                 n => trn!("{count} file", "{count} files", n, count = group_thousands(n)),
             };
-            let aside = match self.tree.kind {
-                Kind::Book => tr!("not in the book"),
-                Kind::Journal => tr!("not in the journal"),
-                Kind::Folder => tr!("not in the folder"),
-            };
-            rows.push(Row::Head { title, aside: Some(aside.to_string()), dir: key, detail: Some(detail), collapsed: Some(shut) });
+            rows.push(Row::Head { title, dir: key, detail: Some(detail), collapsed: Some(shut) });
             let top_after = self.tree.notes.first().filter(|g| g.title.is_none()).and_then(|g| g.entries.last()).map(|e| e.path.clone());
             let top_add = |after| Row::Add { dir: notes_dir.clone(), after, what: Adds::Note };
             // Folded, the notes still take a new one: it opens on the page, which unfolds them.
@@ -372,7 +367,7 @@ impl ProjectWindow {
                     }
                     let folded = g.title.is_some() && self.collapsed.contains(&g.dir);
                     if let Some(title) = &g.title {
-                        rows.push(Row::Head { title: title.clone(), aside: None, dir: g.dir.clone(), detail: Some(format!("{}", g.entries.len())), collapsed: Some(folded) });
+                        rows.push(Row::Head { title: title.clone(), dir: g.dir.clone(), detail: Some(format!("{}", g.entries.len())), collapsed: Some(folded) });
                     }
                     if folded {
                         continue;
@@ -1825,7 +1820,7 @@ impl Workspace {
                 continue;
             }
             match row {
-                Row::Head { title, aside, dir, detail, collapsed } => {
+                Row::Head { title, dir, detail, collapsed } => {
                     let toggle = dir.clone();
                     let top = drop_at.as_ref() == Some(&DropAt::Top(dir.clone()));
                     // The notes' heading and their folders' take a file into them; the book's
@@ -1877,16 +1872,7 @@ impl Workspace {
                                         .when(!shut, |s| s.with_transformation(Transformation::rotate(radians(std::f32::consts::FRAC_PI_2)))),
                                 )
                             }))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .gap(px(5.))
-                                    // The aside gives way first: the name is what the heading is.
-                                    .child(div().flex_shrink_0().max_w_full().truncate().child(title.clone()))
-                                    .children(aside.map(|a| div().min_w_0().truncate().text_color(c(theme::faint())).child(format!("· {a}")))),
-                            )
+                            .child(div().flex_1().min_w_0().truncate().child(title.clone()))
                             .children(detail.map(|w| div().flex_none().text_color(c(theme::faint())).child(w)))
                             .when(top, |d| d.child(line(false)))
                             .test_support()
