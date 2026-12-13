@@ -127,6 +127,7 @@ impl Workspace {
         if !self.page.read(cx).groups().iter().any(|g| g.id == id) {
             return;
         }
+        self.enter_editing(cx);
         if self.sidebar_group() != Some(id) {
             self.open_group_view(id, window, cx);
         }

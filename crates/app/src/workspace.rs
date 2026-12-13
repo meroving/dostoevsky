@@ -340,11 +340,8 @@ impl Workspace {
                         return;
                     }
                 }
-                let mut menu = crate::context_menu::ContextMenu::page(*at, word, group, ghosted, !sel.is_empty(), spelling, look_up, crate::assist::on(cx).then(|| self.ai_tasks(cx)), self.model.read(cx).layer);
-                // Comments are editing's: writing's menu offers none.
-                if self.model.read(cx).layer {
-                    menu.add_comment_items(comment, !ghosted);
-                }
+                let mut menu = crate::context_menu::ContextMenu::page(*at, word, group, ghosted, !sel.is_empty(), spelling, look_up, crate::assist::on(cx).then(|| self.ai_tasks(cx)));
+                menu.add_comment_items(comment, !ghosted);
                 if let Some(label) = self.page.read(cx).task_menu_label() {
                     menu.add_task_item(label);
                 }

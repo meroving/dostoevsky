@@ -145,7 +145,7 @@ fn ctx_1_cut_items() {
     let mut ui = Ui::open(DOC);
     ui.right_click_text("friction");
     let labels = ui.menu_labels();
-    assert!(labels.iter().any(|l| l == "Cut") && !labels.iter().any(|l| l == "Cut Without a Trace" || l == "Put Back"), "{labels:?}");
+    assert!(labels.iter().any(|l| l == "Cut") && labels.iter().any(|l| l == "Cut Without a Trace") && !labels.iter().any(|l| l == "Put Back"), "writing has editing's cuts: {labels:?}");
 }
 
 #[test]

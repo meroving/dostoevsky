@@ -208,7 +208,10 @@ impl Workspace {
 
     pub(crate) fn comment_op(&mut self, id: CommentId, op: CommentOp, window: &mut Window, cx: &mut Context<Self>) {
         match op {
-            CommentOp::Edit => self.write_comment(id, window, cx),
+            CommentOp::Edit => {
+                self.enter_editing(cx);
+                self.write_comment(id, window, cx);
+            }
             CommentOp::Copy => {
                 if let Some(t) = self.model.read(cx).doc.comment_text(id) {
                     cx.write_to_clipboard(ClipboardItem::new_string(t));

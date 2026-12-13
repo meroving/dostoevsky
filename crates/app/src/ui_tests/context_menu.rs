@@ -35,7 +35,7 @@ fn ctx_1_word_menu() {
     );
 }
 
-/// WIN-17
+/// WIN-17: writing's menu is editing's; an item that needs editing goes there.
 #[test]
 fn ctx_1_writing_menu() {
     let mut ui = Ui::open(DOC);
@@ -44,8 +44,11 @@ fn ctx_1_writing_menu() {
         ui.menu_items(),
         [
             item("Alternatives for “friction”", Some("⇧⌘A")),
+            item("AI", None),
+            item("Add Comment", Some("⌥⌘M")),
             item("Make Task", Some("⌘↩")),
             item("Cut", Some("⌘X")),
+            item("Cut Without a Trace", Some("⇧⌘X")),
             item("Copy", Some("⌘C")),
             item("Paste", Some("⌘V")),
         ]
@@ -66,11 +69,21 @@ fn ctx_1_writing_menu_inside_a_group() {
     let g = ui.make_group("friction", &["tension"]);
     ui.keys("cmd-d");
     ui.right_click_text("tension");
-    let want: Vec<String> = ["Open alternatives for “tension”", "Make Task", "Cut", "Copy", "Paste"].into_iter().map(String::from).chain(look_up("tension").into_iter().map(|i| i.label)).collect();
+    let want: Vec<String> = ["Open alternatives for “tension”", "Settle on this", "AI", "Add Comment", "Make Task", "Cut", "Cut Without a Trace", "Copy", "Paste"].into_iter().map(String::from).chain(look_up("tension").into_iter().map(|i| i.label)).collect();
     assert_eq!(ui.menu_labels(), want);
     ui.menu("Open alternatives for “tension”");
     assert!(ui.read(|ws, cx| ws.model.read(cx).layer));
     assert_eq!(ui.sidebar(), Some(g));
+}
+
+/// WIN-17: Add Comment from writing's menu goes to editing with its note open.
+#[test]
+fn ctx_1_writing_menu_comment() {
+    let mut ui = Ui::open(DOC);
+    ui.right_click_text("friction");
+    ui.menu("Add Comment");
+    assert!(ui.read(|ws, cx| ws.model.read(cx).layer), "the item went to editing");
+    assert_eq!(ui.read(|ws, cx| ws.model.read(cx).doc.comments().len()), 1);
 }
 
 #[test]

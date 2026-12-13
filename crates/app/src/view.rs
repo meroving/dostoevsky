@@ -1730,7 +1730,7 @@ impl TextView {
         let r = self.sel_buttons.clone()?;
         let show = r == self.sel
             && !r.is_empty()
-            && self.layer_on(cx)
+            && self.mode == Mode::Page
             && Prefs::get(cx).selection_buttons
             && self.drag.is_none()
             && self.press_in_sel.is_none()

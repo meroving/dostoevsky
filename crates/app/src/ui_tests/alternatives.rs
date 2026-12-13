@@ -120,10 +120,6 @@ fn alt_28_selection_buttons_make_a_group() {
 
 #[test]
 fn alt_28_selection_buttons_when_not() {
-    let mut ui = Ui::open(DOC);
-    ui.mouse_select("choosing too early");
-    assert_eq!(ui.selection_buttons(), None, "writing stays a plain page");
-
     let mut ui = Ui::open_editing(DOC);
     ui.select_text("choosing too early");
     assert_eq!(ui.selection_buttons(), None, "a keyboard selection");
@@ -141,6 +137,30 @@ fn alt_28_selection_buttons_when_not() {
 
     ui.set_prefs(|p| p.selection_buttons = false);
     assert_eq!(ui.selection_buttons(), None, "turned off");
+}
+
+/// Writing has the bar too; each button goes to editing, as the Alternatives item does.
+#[test]
+fn alt_28_selection_buttons_in_writing() {
+    let layer = |ui: &Ui| ui.read(|ws, cx| ws.model.read(cx).layer);
+    let mut ui = Ui::open(DOC);
+    ui.mouse_select("choosing too early");
+    assert_eq!(ui.selection_buttons(), Some(ui.find("choosing too early")));
+    ui.click_id("sel-alternatives");
+    assert!(layer(&ui), "Alternatives went to editing");
+    assert_eq!(ui.sidebar(), Some(ui.only_group()));
+
+    let mut ui = Ui::open(DOC);
+    ui.mouse_select("choosing too early");
+    ui.click_id("sel-comment");
+    assert!(layer(&ui), "Comment went to editing");
+    assert_eq!(ui.read(|ws, cx| ws.model.read(cx).doc.comments().len()), 1);
+
+    let mut ui = Ui::open(DOC);
+    ui.mouse_select("pick a word");
+    ui.click_id("sel-cut");
+    assert!(layer(&ui), "Cut went to editing, where its trace shows");
+    assert_eq!(ui.read(|ws, cx| ws.model.read(cx).doc.cuts().len()), 1);
 }
 
 #[test]

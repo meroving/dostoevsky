@@ -152,7 +152,7 @@ fn item(label: impl Into<SharedString>, action: impl Action + Clone) -> Option<I
 impl ContextMenu {
     /// `group` is the innermost group holding the selection; inside a word or sentence group the
     /// menu opens it rather than nesting a new one, inside a paragraph group it offers both.
-    /// Writing (`editing` false) gets a short menu with one way into the alternatives.
+    /// Writing gets the same menu: an item that needs editing's marks goes to editing first.
     #[allow(clippy::too_many_arguments)]
     pub fn page(
         at: Point<Pixels>,
@@ -163,9 +163,7 @@ impl ContextMenu {
         spelling: Option<Misspelling>,
         look_up: Option<String>,
         ai: Option<AiTasks>,
-        editing: bool,
     ) -> Self {
-        let ai = ai.filter(|_| editing);
         let alt_label = match word {
             Some(w) => tr!("Alternatives for “{word}”", word = w),
             None => tr!("Alternatives for selection").into(),
@@ -218,18 +216,12 @@ impl ContextMenu {
         let mut ai_group = None;
         // Inside a group its items come first and are for that group, whatever is selected.
         let for_selection = match open {
-            Some((open, _, _, paragraph)) if !editing => {
-                if !paragraph {
-                    items.push(open);
-                }
-                paragraph && has_selection
-            }
             Some((open, settle, group, paragraph)) => {
                 items.extend([open, settle]);
                 ai_group = Some(group);
                 paragraph
             }
-            None => editing || has_selection,
+            None => true,
         };
         if for_selection {
             items.push(item(alt_label, AlternativesForSelection));
@@ -238,14 +230,14 @@ impl ContextMenu {
         if let Some(tasks) = ai {
             items.push(plain(tr!("AI"), Some(Command::Submenu(Sub::Ai { group: ai_group, selection: for_selection, tasks }))));
         }
-        if editing && ghosted {
+        if ghosted {
             items.push(item(tr!("Put Back"), GhostToggle));
         }
         if items.last().is_some_and(|i| i.is_some()) {
             items.push(None);
         }
         items.push(item(tr!("Cut"), Cut));
-        if editing && has_selection && !ghosted {
+        if has_selection && !ghosted {
             items.push(item(tr!("Cut Without a Trace"), StashToOverflow));
         }
         items.extend([item(tr!("Copy"), Copy), item(tr!("Paste"), Paste)]);
@@ -602,10 +594,12 @@ fn mac_keystroke(m: &Modifiers, key: &str) -> String {
 }
 
 impl Workspace {
-    /// A button on the selection bar: the bar goes, then the action runs as its key would.
+    /// A button on the selection bar: the bar goes, then the action runs as its key would. Every
+    /// button is editing's, so from writing it goes to editing first, as the Alternatives item does.
     fn selection_button(&mut self, action: Box<dyn Action>, window: &mut Window, cx: &mut Context<Self>) {
         self.context_menu = None;
         self.page.update(cx, |p, cx| p.hide_selection_buttons(cx));
+        self.enter_editing(cx);
         window.dispatch_action(action, cx);
     }
 
