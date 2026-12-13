@@ -55,9 +55,10 @@ objc2-pdf-kit = "0.3"
 libc = "0.2"
 
 # Print on Linux: the print portal (pdf.rs, dsky-fbso.16), the ashpd GPUI's Linux platform already
-# links, with its Print interface.
+# links, with its Print interface, and the window's handle so the dialog sits on it (dsky-fbso.28).
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.13", default-features = false, features = ["async-io", "print"] }
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "print", "raw_handle", "wayland"] }
+raw-window-handle = "0.6"
 
 # Dates off the Mac: CLDR's patterns and names in each language (dates.rs; dsky-fbso.15).
 [target.'cfg(not(target_os = "macos"))'.dependencies]

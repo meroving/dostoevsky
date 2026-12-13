@@ -517,7 +517,7 @@ impl Workspace {
     /// line says which, or why nothing could.
     #[cfg(not(target_os = "macos"))]
     fn print_pdf(&mut self, pdf: Vec<u8>, title: String, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = crate::pdf::print(pdf, title);
+        let rx = crate::pdf::print(pdf, title, crate::pdf::parent(window));
         cx.spawn_in(window, async move |this, cx| {
             let Ok(r) = rx.recv().await else { return };
             let _ = this.update(cx, |this, cx| match r {

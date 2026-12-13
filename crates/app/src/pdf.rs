@@ -25,7 +25,26 @@ pub struct Pdf {
 pub use mac::{print, rasterize, render};
 
 #[cfg(not(target_os = "macos"))]
-pub use engine::{Printed, print, rasterize, render};
+pub use engine::{Printed, parent, print, rasterize, render};
+
+/// A local `file://` URI's path: where the print portal's Print to File writes.
+#[cfg(any(target_os = "linux", test))]
+fn file_path(uri: &str) -> Option<std::path::PathBuf> {
+    let rest = uri.strip_prefix("file://")?;
+    // An authority before the path: only the local host's.
+    let path = if rest.starts_with('/') { rest } else { rest.strip_prefix("localhost")? };
+    path.starts_with('/').then(|| crate::percent_decode(path).into())
+}
+
+#[cfg(test)]
+#[test]
+fn a_file_uri_is_a_path() {
+    use std::path::PathBuf;
+    assert_eq!(file_path("file:///home/me/Documents/Notes%20from%20Underground.pdf"), Some(PathBuf::from("/home/me/Documents/Notes from Underground.pdf")));
+    assert_eq!(file_path("file://localhost/tmp/%D0%BA.pdf"), Some(PathBuf::from("/tmp/к.pdf")));
+    assert_eq!(file_path("file://server/share/a.pdf"), None, "another host's");
+    assert_eq!(file_path("https://example.com/a.pdf"), None);
+}
 
 #[cfg(not(target_os = "macos"))]
 mod engine {
@@ -72,16 +91,36 @@ mod engine {
     /// Prints on a thread of its own (the print dialog, or the PDF's app starting, takes a while):
     /// Windows' print verb on a PDF file, else the PDF in its viewer; Linux's print portal, else
     /// `lp`, else the viewer.
-    pub fn print(pdf: Vec<u8>, title: String) -> smol::channel::Receiver<Result<Printed, String>> {
+    pub fn print(pdf: Vec<u8>, title: String, parent: Parent) -> smol::channel::Receiver<Result<Printed, String>> {
         let (tx, rx) = smol::channel::bounded(1);
         std::thread::spawn(move || {
-            let _ = tx.send_blocking(print_now(&pdf, &title));
+            let _ = tx.send_blocking(print_now(&pdf, &title, parent));
         });
         rx
     }
 
+    /// The window the print dialog belongs to: on Linux the portal's handle for it (a Wayland
+    /// window exported over xdg-foreign, an X11 window's id), so the dialog is attached to it.
+    #[cfg(target_os = "linux")]
+    pub type Parent = Option<ashpd::WindowIdentifier>;
+    #[cfg(not(target_os = "linux"))]
+    pub type Parent = Option<std::convert::Infallible>;
+
+    #[cfg(target_os = "linux")]
+    pub fn parent(window: &gpui_kit::Window) -> Parent {
+        use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+        // The trait's, not Window's own `window_handle` (GPUI's id for it).
+        let (w, d) = (HasWindowHandle::window_handle(window).ok()?, window.display_handle().ok()?);
+        smol::block_on(ashpd::WindowIdentifier::from_raw_handle(&w.as_raw(), Some(&d.as_raw())))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn parent(_: &gpui_kit::Window) -> Parent {
+        None
+    }
+
     #[cfg(windows)]
-    fn print_now(pdf: &[u8], title: &str) -> Result<Printed, String> {
+    fn print_now(pdf: &[u8], title: &str, _: Parent) -> Result<Printed, String> {
         let path = jobs::write(&jobs::folder(), pdf, title, jobs::now_ms()).map_err(|e| e.to_string())?;
         // The file stays for the app that prints or shows it; a later Print clears it away.
         match shell("print", &path) {
@@ -123,18 +162,18 @@ mod engine {
     }
 
     #[cfg(not(windows))]
-    fn print_now(pdf: &[u8], title: &str) -> Result<Printed, String> {
+    fn print_now(pdf: &[u8], title: &str, parent: Parent) -> Result<Printed, String> {
         let path = jobs::write(&jobs::folder(), pdf, title, jobs::now_ms()).map_err(|e| e.to_string())?;
         let job = path.parent().map(std::path::Path::to_path_buf);
         #[cfg(target_os = "linux")]
-        let portal = smol::block_on(portal(&path, title));
+        let portal = smol::block_on(portal(&path, title, parent.as_ref()));
         #[cfg(not(target_os = "linux"))]
-        let portal: Result<bool, String> = Err("no print portal".into());
+        let portal: Result<bool, String> = parent.map_or_else(|| Err("no print portal".into()), |never| match never {});
         let r = match portal {
             Ok(true) => Ok(Printed::Sent),
             Ok(false) => Ok(Printed::Cancelled),
             // No portal (or none that prints): CUPS' own command, to the default printer.
-            Err(_) => match lp(&path, title) {
+            Err(e) => match lp(&path, title).inspect(|()| eprintln!("dostoevsky: no print portal ({e}), so lp")) {
                 Ok(()) => Ok(Printed::Sent),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     // No CUPS either: the viewer, which keeps the file until a later Print.
@@ -153,24 +192,77 @@ mod engine {
 
     /// The print portal's dialog, then the file to it: true when it printed, false when the
     /// writer cancelled.
+    ///
+    /// GNOME's portal (46) names the job "Document from" the app's desktop entry whatever title
+    /// it's given, and prints with the settings it kept from PreparePrint, not Print's. Print to
+    /// File's PDF is written here: the portal's own writes nothing.
     #[cfg(target_os = "linux")]
-    async fn portal(path: &std::path::Path, title: &str) -> ashpd::Result<bool> {
+    async fn portal(path: &std::path::Path, title: &str, parent: Option<&ashpd::WindowIdentifier>) -> Result<bool, String> {
         use ashpd::desktop::ResponseError;
-        use ashpd::desktop::print::{PageSetup, PreparePrintOptions, PrintOptions, PrintProxy, Settings};
+        use ashpd::desktop::print::{PrintOptions, PrintProxy};
 
-        let cancelled = |e: &ashpd::Error| matches!(e, ashpd::Error::Response(ResponseError::Cancelled));
-        let proxy = PrintProxy::new().await?;
-        let prepared = match proxy.prepare_print(None, title, Settings::default(), PageSetup::default(), PreparePrintOptions::default().set_modal(true)).await?.response() {
-            Ok(p) => p,
-            Err(e) if cancelled(&e) => return Ok(false),
-            Err(e) => return Err(e),
-        };
-        let file = std::fs::File::open(path)?;
-        match proxy.print(None, title, &file, PrintOptions::default().set_token(prepared.token).set_modal(true)).await?.response() {
-            Ok(()) => Ok(true),
-            Err(e) if cancelled(&e) => Ok(false),
-            Err(e) => Err(e),
+        let Some(prepared) = prepare_print(title, parent).await.map_err(|e| e.to_string())? else { return Ok(false) };
+        if let Some(out) = prepared.to_file.filter(|_| prepared.format.as_deref().is_none_or(|f| f.eq_ignore_ascii_case("pdf"))) {
+            std::fs::copy(path, &out).map_err(|e| e.to_string())?;
+            return Ok(true);
         }
+        let proxy = PrintProxy::new().await.map_err(|e| e.to_string())?;
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let sent = proxy.print(parent, title, &file, PrintOptions::default().set_token(prepared.token).set_modal(true)).await.map_err(|e| e.to_string())?;
+        match sent.response() {
+            Ok(()) => Ok(true),
+            Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(false),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// What the print dialog settled on.
+    #[cfg(target_os = "linux")]
+    struct Prepared {
+        token: u32,
+        /// Print to File's file.
+        to_file: Option<std::path::PathBuf>,
+        /// Print to File's format: `pdf`, `ps`, `svg`.
+        format: Option<String>,
+    }
+
+    /// The portal's PreparePrint, read by hand: ashpd 0.13 reads the reply's settings as typed,
+    /// and turns down GTK's `output-file-format` (`pdf`, where it wants `PDF`), so after Print
+    /// to File it failed and the PDF went to `lp` instead (dsky-fbso.28). `None`: cancelled.
+    #[cfg(target_os = "linux")]
+    async fn prepare_print(title: &str, parent: Option<&ashpd::WindowIdentifier>) -> ashpd::zbus::Result<Option<Prepared>> {
+        use std::collections::HashMap;
+
+        use ashpd::zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+        use ashpd::zbus::{Connection, Error, Proxy};
+        use smol::stream::StreamExt;
+
+        const DESKTOP: &str = "org.freedesktop.portal.Desktop";
+        let conn = Connection::session().await?;
+        // The request's path is known ahead (its handle token), so its answer can't be missed.
+        let token = format!("dostoevsky{}", jobs::now_ms());
+        let sender = conn.unique_name().map(|n| n.trim_start_matches(':').replace('.', "_")).unwrap_or_default();
+        let request = Proxy::new(&conn, DESKTOP, format!("/org/freedesktop/portal/desktop/request/{sender}/{token}"), "org.freedesktop.portal.Request").await?;
+        let mut answers = request.receive_signal("Response").await?;
+        let print = Proxy::new(&conn, DESKTOP, "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Print").await?;
+        // Print to File names the file after the book.
+        let basename = jobs::file_name(title);
+        let settings = HashMap::from([("output-basename", Value::from(basename.as_str()))]);
+        let page_setup: HashMap<&str, Value> = HashMap::new();
+        let options = HashMap::from([("handle_token", Value::from(token.as_str())), ("modal", Value::from(true))]);
+        let window = parent.map(ToString::to_string).unwrap_or_default();
+        let _: OwnedObjectPath = print.call("PreparePrint", &(window.as_str(), title, settings, page_setup, options)).await?;
+        let answer = answers.next().await.ok_or_else(|| Error::Failure("the print portal didn't answer".into()))?;
+        let (response, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;
+        match response {
+            0 => {}
+            1 => return Ok(None),
+            _ => return Err(Error::Failure("the print dialog failed".into())),
+        }
+        let token = results.get("token").and_then(|v| u32::try_from(v).ok()).ok_or_else(|| Error::Failure("no print token".into()))?;
+        let settings: HashMap<String, OwnedValue> = results.get("settings").and_then(|v| v.try_clone().ok()).and_then(|v| HashMap::try_from(v).ok()).unwrap_or_default();
+        let text = |key: &str| settings.get(key).and_then(|v| v.downcast_ref::<String>().ok());
+        Ok(Some(Prepared { token, to_file: text("output-uri").and_then(|u| super::file_path(&u)), format: text("output-file-format") }))
     }
 
     #[cfg(not(windows))]
