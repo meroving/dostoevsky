@@ -12,7 +12,7 @@ Dostoevsky ships in these places from the same commit and the same version numbe
 | Homebrew (`meroving/tap`) | `scripts/cask.sh` from that `.dmg` | the app updates itself (the cask says `auto_updates true`) |
 | Mac App Store | the maintainers' sandboxed build, uploaded to App Store Connect | the App Store |
 
-The Linux AppImage (`scripts/appimage.sh`) is built and tried by CI but not released yet.
+The Linux AppImages (`scripts/appimage.sh`, x86_64 and aarch64) are built and tried by CI but not released yet.
 
 **Only the GitHub Release's files update themselves.** It's the `updates` cargo feature (TECH-NOTES §14), which
 `scripts/bundle.sh` turns on for a build signed by the project's team (`UPDATES_TEAM`), so forks

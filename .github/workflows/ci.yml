@@ -100,10 +100,19 @@ jobs:
         run: cargo test --locked -p gpui-pre-windows right_to_left
 
   appimage:
-    # The Linux AppImage (dsky-fbso.13), built on the oldest Ubuntu it should run on, then started
-    # under Xvfb with Mesa's software Vulkan: it must open and stay up. On main, and by hand.
+    # The Linux AppImage (dsky-fbso.13) for x86_64 and aarch64, each built on the oldest Ubuntu it
+    # should run on, then started under Xvfb with Mesa's software Vulkan: it must open and stay up.
+    # On main, and by hand.
     if: ${{ github.event_name == 'push' || inputs.packages }}
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -142,7 +151,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: appimage
+          name: appimage-${{ matrix.arch }}
           path: target/bundle/*.AppImage
 
   msi:

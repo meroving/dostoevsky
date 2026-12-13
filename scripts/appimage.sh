@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Dostoevsky for Linux as an AppImage (dsky-fbso.13): one file that runs on x86_64 desktops with
+# Dostoevsky for Linux as an AppImage (dsky-fbso.13): one file that runs on Linux desktops with
 # the glibc of the system it was built on or newer, with its .desktop entry, icons and AppStream
-# metadata inside. CI builds it on Ubuntu 22.04 (.github/workflows/ci.yml, release.yml).
+# metadata inside. It's built for the machine's own architecture, x86_64 or aarch64; CI builds both
+# on Ubuntu 22.04 (.github/workflows/ci.yml, release.yml).
 #
-#   scripts/appimage.sh              # target/bundle/Dostoevsky-<version>-x86_64.AppImage
+#   scripts/appimage.sh              # target/bundle/Dostoevsky-<version>-<x86_64|aarch64>.AppImage
 #   UPDATES=1 scripts/appimage.sh    # with the update check (updates.rs): it offers Download; no self-update yet
 #
 # Needs GPUI's build libraries (ci.yml lists them), curl, and cargo-about for the third-party
@@ -24,12 +25,19 @@ APPDIR="$WORK/AppDir"
 APPIMAGE="$OUT/Dostoevsky-$VERSION-$ARCH.AppImage"
 
 # appimagetool and the runtime it puts in front of the image, pinned by version and checksum.
-APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
-APPIMAGETOOL_SHA256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
-RUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
-RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
-
-[ "$ARCH" = x86_64 ] || { echo "only x86_64 so far (the tools are pinned for it)" >&2; exit 1; }
+APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$ARCH.AppImage
+RUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$ARCH
+case "$ARCH" in
+  x86_64)
+    APPIMAGETOOL_SHA256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+    RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+    LOADER='ld-linux-x86-64\.so\.2' ;;
+  aarch64)
+    APPIMAGETOOL_SHA256=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+    RUNTIME_SHA256=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    LOADER='ld-linux-aarch64\.so\.1' ;;
+  *) echo "only x86_64 and aarch64 so far (the tools are pinned for them)" >&2; exit 1 ;;
+esac
 
 FEATURES=""
 [ "${UPDATES:-}" = 1 ] && FEATURES=updates
@@ -37,7 +45,7 @@ cargo build --release --locked -p dostoevsky ${FEATURES:+--features "$FEATURES"}
 BIN=target/release/dostoevsky
 
 # What the binary links, against what every desktop has.
-ALLOWED='^(ld-linux-x86-64\.so\.2|libc\.so\.6|libm\.so\.6|libdl\.so\.2|libpthread\.so\.0|librt\.so\.1|libgcc_s\.so\.1|libxkbcommon(-x11)?\.so\.0|libwayland-(client|cursor|egl)\.so\.0|libX11(-xcb)?\.so\.6|libX11-xcb\.so\.1|libxcb[a-z0-9-]*\.so\.[0-9]+|libfontconfig\.so\.1|libfreetype\.so\.6|libasound\.so\.2|libzstd\.so\.1|libz\.so\.1)$'
+ALLOWED='^('"$LOADER"'|libc\.so\.6|libm\.so\.6|libdl\.so\.2|libpthread\.so\.0|librt\.so\.1|libgcc_s\.so\.1|libxkbcommon(-x11)?\.so\.0|libwayland-(client|cursor|egl)\.so\.0|libX11(-xcb)?\.so\.6|libX11-xcb\.so\.1|libxcb[a-z0-9-]*\.so\.[0-9]+|libfontconfig\.so\.1|libfreetype\.so\.6|libasound\.so\.2|libzstd\.so\.1|libz\.so\.1)$'
 needed="$(readelf -d "$BIN" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')"
 echo "links: $(echo $needed)"
 unexpected="$(echo "$needed" | grep -Ev "$ALLOWED" || true)"

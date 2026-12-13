@@ -31,7 +31,7 @@ cargo test -p gpui-pre-windows right_to_left # Windows: Hebrew and Arabic not mi
 cargo test -p gpui-pre-windows us_keys       # Windows: shortcuts in non-Latin keyboard layouts (vendor/gpui-pre-windows, PATCHES.md)
 DOSTOEVSKY_PERF=1 cargo run --release -p dostoevsky big.md                 # per-keystroke timings
 scripts/bundle.sh                            # universal Dostoevsky.app + .dmg (see docs/RELEASE.md)
-scripts/appimage.sh                          # Linux: target/bundle/Dostoevsky-X.Y.Z-x86_64.AppImage (on Linux; CI's appimage job)
+scripts/appimage.sh                          # Linux: target/bundle/Dostoevsky-X.Y.Z-<x86_64|aarch64>.AppImage, for the machine it runs on (CI builds both)
 scripts/msi.sh                               # Windows: target/bundle/Dostoevsky-X.Y.Z-x64.msi (Git Bash, WiX 5; CI's msi job)
 gh workflow run ci.yml --ref <branch> -f packages=true   # build and try both packages on GitHub's runners
 scripts/cask.sh --release vX.Y.Z > target/dostoevsky.rb   # Homebrew cask for a release .dmg (docs/RELEASE.md §5)
