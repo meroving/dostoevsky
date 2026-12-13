@@ -587,9 +587,9 @@ Full reference, file format and VS Code mapping: [THEMES.md](THEMES.md).
   and `TextView::prefs` / `Workspace::page_prefs` lay it over General (`PageOwn::on`) for layout,
   Zen, Private mode, typewriter, smart quotes, spelling and Export's Page style; every other setting
   stays General's. In Preferences the project has a group of its own under the sidebar's divider
-  (dsky-xgvl): its name opens its own page (`PrefSection::Project`: type, notes, date, and WINDOW's
-  Appearance and Theme), and an indented Page and Writing (`ProjectPage`, `ProjectWriting`) repeat
-  the app's sections of those names with Default leading each row (`own_chips`), counting the rows
+  (dsky-xgvl): its name heads it as a caption, not an entry, over an indented General (its own page,
+  `PrefSection::Project`: type, notes, date, and WINDOW's Appearance and Theme), Page and Writing
+  (`ProjectPage`, `ProjectWriting`); the last two repeat the app's sections of those names with Default leading each row (`own_chips`), counting the rows
   it sets (`PageOwn::count`, split by `PageOwn::WRITING`). A row's *follows General* opens the app's
   section; *Use General's Settings* clears only its own section (`PageOwn::clear`); and the app's
   Page and Writing note a row the project overrides ("the idiot: 21", `own_note`), which opens the

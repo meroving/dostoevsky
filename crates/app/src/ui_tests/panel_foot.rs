@@ -26,9 +26,11 @@ fn foot_in_a_project() {
     assert!(ui.has_element("foot-settings") && ui.has_element("foot-export"), "the same floor under Alternatives");
     ui.click_id("foot-settings");
     assert_eq!(ui.sheet(), Some("prefs"));
-    assert!(ui.has_element("nav-project"));
-    ui.click_id("nav-project");
-    assert!(ui.element("nav-project").selected() == Some(true) && ui.has_element(("project-type", 0usize)));
+    assert!(ui.has_element("nav-project-general"));
+    ui.click_id("nav-project-name");
+    assert_eq!(ui.element("nav-general").selected(), Some(true), "the project's name is a caption");
+    ui.click_id("nav-project-general");
+    assert!(ui.element("nav-project-general").selected() == Some(true) && ui.has_element(("project-type", 0usize)));
 }
 
 #[test]
@@ -205,7 +207,7 @@ fn project_tab_with_no_project() {
     assert!(ui.has_element("foot-open") && ui.has_element("foot-finder") && ui.has_element("foot-settings"));
     ui.click_id("foot-settings");
     assert_eq!(ui.sheet(), Some("prefs"));
-    assert!(!ui.has_element("nav-project"), "no project, no Project section");
+    assert!(!ui.has_element("nav-project-general"), "no project, no Project section");
     ui.keys("escape");
 
     ui.click_id("folder-as-project");

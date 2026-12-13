@@ -754,7 +754,7 @@ impl Workspace {
                     .test_support()
             }))
         });
-        // The project's name heads its entry in the sidebar (dsky-xgvl); the page opens on what only it has.
+        // The project's General in the sidebar, under its name (dsky-xgvl): the page opens on what only it has.
         vec![row(tr!("Type"), None, kinds).into_any_element()]
             .into_iter()
             .chain((kind != Kind::Folder).then(|| row(tr!("Notes folder"), None, chips).into_any_element()))

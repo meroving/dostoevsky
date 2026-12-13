@@ -38,7 +38,7 @@ fn a_project_sets_its_own_page_in_project_settings() {
     let general = ui.read(|_, cx| Prefs::get(cx).clone());
     assert_eq!(general.font_size, 19.);
     ui.click_id("project-title");
-    assert_eq!(ui.element("nav-project").selected(), Some(true), "the project's own page");
+    assert_eq!(ui.element("nav-project-general").selected(), Some(true), "the project's own page");
     assert!(!ui.has_element(("own-size", 0usize)), "Page's rows are Page's");
     ui.click_id("nav-project-page");
     assert_eq!(ui.element(("own-size", 0usize)).selected(), Some(true), "Default until chosen");

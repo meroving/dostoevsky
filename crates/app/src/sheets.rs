@@ -749,24 +749,20 @@ impl Workspace {
             .into_any_element();
         // A section's entry; the project's own are indented under its name and count the rows it sets
         // there, in the margin colour its notes on Page and Writing use (dsky-xgvl).
-        // The project's name is in the hand font and the accent, as the page names it, chosen or not.
         let nav_item = |id: &'static str, label: SharedString, s: PrefSection, indent: bool, count: usize| {
             let on = s == section;
-            let name = s == PrefSection::Project;
             div()
                 .id(id)
                 .flex()
                 .items_center()
                 .gap_2()
                 .px_3()
-                .when(!name, |d| d.py_1p5())
-                .when(name, |d| d.py_0p5().font_family(theme::hand()).text_size(theme::hand_px(20.)).text_color(c(theme::accent())))
+                .py_1p5()
                 .when(indent && !stacked, |d| d.ml_3())
                 .rounded_md()
                 .cursor_pointer()
-                .when(on, |d| d.bg(c(theme::line())))
-                .when(on && !name, |d| d.text_color(c(theme::text())))
-                .when(!on && !name, |d| d.text_color(c(theme::muted())).hover(|d| d.text_color(c(theme::text_2()))))
+                .when(on, |d| d.bg(c(theme::line())).text_color(c(theme::text())))
+                .when(!on, |d| d.text_color(c(theme::muted())).hover(|d| d.text_color(c(theme::text_2()))))
                 .aria_selected(on)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.sheet = Some(Sheet::Prefs { section: s });
@@ -798,7 +794,20 @@ impl Workspace {
                     .when(stacked, |d| d.items_center())
                     .when(!stacked, |d| d.flex_col())
                     .child(div().when(stacked, |d| d.w(px(1.)).h(px(16.)).mx_2()).when(!stacked, |d| d.h(px(1.)).my_2()).bg(c(theme::line())))
-                    .child(nav_item("nav-project", name.into(), PrefSection::Project, false, 0).test_support())
+                    // The project's name heads its group in the hand font and the accent, as the page
+                    // names it: a caption, not an entry; its own settings are its General.
+                    .child(
+                        div()
+                            .id("nav-project-name")
+                            .px_3()
+                            .py_0p5()
+                            .font_family(theme::hand())
+                            .text_size(theme::hand_px(20.))
+                            .text_color(c(theme::accent()))
+                            .child(name)
+                            .test_support(),
+                    )
+                    .child(nav_item("nav-project-general", tr!("General").into(), PrefSection::Project, true, 0).test_support())
                     .child(nav_item("nav-project-page", tr!("Page").into(), PrefSection::ProjectPage, true, page).test_support())
                     .child(nav_item("nav-project-writing", tr!("Writing").into(), PrefSection::ProjectWriting, true, writing).test_support())
             }));
