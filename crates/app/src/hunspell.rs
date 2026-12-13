@@ -314,6 +314,21 @@ mod tests {
         assert_eq!(speller.guesses("писмо"), ["письмо"], "from the dictionary of the word's letters");
     }
 
+    /// A word the dictionary marks `NOSUGGEST` (en_US marks offensive words so) is spelled right
+    /// but never offered for a misspelling, as Hunspell does (dsky-fbso.24, vendor/spellbook).
+    #[test]
+    fn a_nosuggest_word_is_never_guessed() {
+        let d = dir("nosuggest");
+        put(&d.0, "en_US", b"SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\nNOSUGGEST !\nSFX S Y 1\nSFX S 0 s .\n", b"3\nthis\nhiss/S\ndarn/S!\n");
+        let speller = Hunspell::load(std::slice::from_ref(&d.0), &["en".into()], None).unwrap();
+        assert!(wrong(&speller, "darn darns this").is_empty(), "still spelled right");
+        for typo in ["darm", "darns", "Darnn", "dar", "Thiss"] {
+            let guesses = speller.guesses(typo);
+            assert!(!guesses.iter().any(|g| g.to_lowercase().starts_with("darn")), "{typo}: {guesses:?}");
+        }
+        assert!(speller.guesses("Thiss").contains(&"This".to_string()));
+    }
+
     #[test]
     fn learned_words_are_kept_and_ignored_ones_are_not() {
         let d = dir("learn");

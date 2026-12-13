@@ -27,3 +27,6 @@ gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
 # gpui-pre-windows 0.3.9 with DirectWrite's glyph runs placed where DirectWrite puts them, so
 # right-to-left text isn't mirrored (dsky-fbso.11). What changed: vendor/gpui-pre-windows/PATCHES.md.
 gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
+# spellbook 0.4.2 that never suggests a word its dictionary marks NOSUGGEST, as Hunspell doesn't
+# (en_US marks offensive words so; dsky-fbso.24). What changed: vendor/spellbook/PATCHES.md.
+spellbook = { path = "vendor/spellbook" }
