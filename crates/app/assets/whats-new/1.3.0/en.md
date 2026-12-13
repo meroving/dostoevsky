@@ -1,0 +1,5 @@
+- [mac] Any line can be a task: ⌘↩ makes it and ticks it off, and a journal counts what's still open.
+- [windows] Any line can be a task: Ctrl+Enter makes it and ticks it off, and a journal counts what's still open.
+- Writing has the selection bar and the full right-click menu too: AI, Add Comment, Cut Without a Trace.
+- A project's settings have their own group in the Preferences sidebar, with their own Page and Writing.
+- Greek, Hindi and other scripts wrap between words, and Chinese and Japanese lines never start with a comma.

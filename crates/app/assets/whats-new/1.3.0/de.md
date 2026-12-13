@@ -1,0 +1,5 @@
+- [mac] Jede Zeile kann eine Aufgabe sein: ⌘↩ macht sie und hakt sie ab, und ein Tagebuch zählt, was noch offen ist.
+- [windows] Jede Zeile kann eine Aufgabe sein: Strg+Eingabe macht sie und hakt sie ab, und ein Tagebuch zählt, was noch offen ist.
+- Auch Schreiben hat die Auswahlleiste und das ganze Kontextmenü: KI, Kommentar hinzufügen, Ohne Spur ausschneiden.
+- Die Einstellungen eines Projekts haben eine eigene Gruppe in der Seitenleiste der Einstellungen, mit eigener Seite und eigenem Schreiben.
+- Griechisch, Hindi und andere Schriften brechen zwischen Wörtern um, und chinesische und japanische Zeilen beginnen nie mit einem Komma.

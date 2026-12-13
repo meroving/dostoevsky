@@ -1,0 +1,5 @@
+- [mac] Qualquer linha pode ser uma tarefa: ⌘↩ cria e marca, e um diário conta o que ainda falta.
+- [windows] Qualquer linha pode ser uma tarefa: Ctrl+Enter cria e marca, e um diário conta o que ainda falta.
+- A escrita também tem a barra de seleção e o menu de contexto completo: IA, Adicionar comentário, Recortar sem rastro.
+- Os ajustes de um projeto têm seu próprio grupo na barra lateral das Preferências, com Página e Escrita próprias.
+- Grego, hindi e outras escritas quebram entre palavras, e linhas em chinês e japonês nunca começam com vírgula.

@@ -1,0 +1,5 @@
+- [mac] Ogni riga può essere un'attività: ⌘↩ la crea e la spunta, e un diario conta ciò che resta da fare.
+- [windows] Ogni riga può essere un'attività: Ctrl+Invio la crea e la spunta, e un diario conta ciò che resta da fare.
+- Anche la scrittura ha la barra della selezione e il menu contestuale completo: IA, Aggiungi commento, Taglia senza traccia.
+- Le impostazioni di un progetto hanno un gruppo proprio nella barra laterale delle Impostazioni, con Pagina e Scrittura sue.
+- Greco, hindi e altre scritture vanno a capo tra le parole, e le righe in cinese e giapponese non iniziano mai con una virgola.

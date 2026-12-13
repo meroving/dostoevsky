@@ -88,7 +88,7 @@ macro_rules! note {
 }
 
 /// Oldest first.
-pub static NOTES: &[Note] = &[note!("1.2.0")];
+pub static NOTES: &[Note] = &[note!("1.2.0"), note!("1.3.0")];
 
 /// `- ` starts a line, `[mac]` or `[windows]` after it keeps the line to that system; anything
 /// else in the file is ignored.

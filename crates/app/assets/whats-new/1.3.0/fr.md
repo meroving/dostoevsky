@@ -1,0 +1,5 @@
+- [mac] Toute ligne peut être une tâche : ⌘↩ la crée et la coche, et un journal compte ce qui reste à faire.
+- [windows] Toute ligne peut être une tâche : Ctrl+Entrée la crée et la coche, et un journal compte ce qui reste à faire.
+- L’écriture a aussi la barre de sélection et le menu contextuel complet : IA, Ajouter un commentaire, Couper sans trace.
+- Les réglages d’un projet ont leur propre groupe dans la barre latérale des Préférences, avec leur Page et leur Écriture.
+- Le grec, l’hindi et d’autres écritures passent à la ligne entre les mots, et le chinois et le japonais ne commencent jamais une ligne par une virgule.
