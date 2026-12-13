@@ -444,6 +444,25 @@ fn openrouter_connected_and_disconnected() {
     assert_eq!(ai::secrets::get("openrouter"), None);
 }
 
+/// A key the keyring didn't take says it's kept until quitting, and Disconnect clears the error
+/// (dsky-fbso.26).
+#[test]
+fn a_key_the_keyring_refused_is_kept_until_quitting() {
+    let mut ui = Ui::open(DOC);
+    ui.with_app(|cx| crate::assist::set_key_for_tests(ServiceKind::OpenRouter, "sk-or-test", cx));
+    ui.keys("cmd-,");
+    ui.click_id("nav-ai");
+    assert_eq!(ui.with_app(|cx| crate::assist::key_place(ServiceKind::OpenRouter, false, cx)), crate::os_text::key_in_keyring());
+    ui.with_app(|cx| crate::assist::key_not_saved_for_tests(ServiceKind::OpenRouter, cx));
+    ui.draw();
+    assert_eq!(ui.with_app(|cx| crate::assist::key_place(ServiceKind::OpenRouter, false, cx)), "key kept until you quit");
+    assert!(ui.with_app(|cx| crate::assist::get(cx).unwrap().connect_error.clone()).is_some_and(|e| e.contains("no keyring")));
+    ui.click_id(("ai-remove", ServiceKind::OpenRouter as usize));
+    assert!(ui.has_element("ai-connect"), "back to Connect");
+    let (error, unsaved) = ui.with_app(|cx| crate::assist::get(cx).map(|a| (a.connect_error.clone(), a.unsaved.len())).unwrap());
+    assert_eq!((error, unsaved), (None, 0), "Disconnect clears the error");
+}
+
 #[test]
 fn openrouter_takes_a_pasted_key() {
     let mut ui = Ui::open(DOC);

@@ -36,6 +36,8 @@ pub struct Assist {
     /// The PKCE verifier that goes with a pasted code.
     pub awaiting_paste: Option<String>,
     pub connect_error: Option<String>,
+    /// Keys the system's keychain didn't take: kept here until the app quits.
+    pub unsaved: HashSet<ServiceKind>,
     pub testing: bool,
     pub test: Option<Result<String, String>>,
     /// Local servers that answered.
@@ -91,14 +93,63 @@ pub fn key(kind: ServiceKind, cx: &mut App) -> Option<String> {
 
 fn store_key(kind: ServiceKind, k: Option<String>, cx: &mut App) {
     match &k {
-        Some(k) => {
-            if let Err(e) = ai::secrets::set(kind.slug(), k) {
-                state(cx).connect_error = Some(tr!("Couldn't save the key: {e}", e = e));
-            }
+        // Linux's keyring may first ask for a new keyring's password: wait for it off the
+        // window's thread.
+        Some(k) if ai::secrets::may_prompt() => {
+            let key = k.clone();
+            let job = off_thread(move || ai::secrets::set(kind.slug(), &key));
+            let key = k.clone();
+            cx.spawn(async move |cx| {
+                let r = job.await.unwrap_or_else(|| Err(String::new()));
+                cx.update(|cx| {
+                    match state(cx).keys.get(&kind).cloned().flatten() {
+                        Some(now) if now == key => key_saved(kind, r, cx),
+                        // Disconnected while it was saving: the keychain follows.
+                        None if r.is_ok() => ai::secrets::delete(kind.slug()),
+                        // Replaced: the newer key's own save tells.
+                        _ => {}
+                    }
+                });
+            })
+            .detach();
         }
-        None => ai::secrets::delete(kind.slug()),
+        Some(k) => {
+            let r = ai::secrets::set(kind.slug(), k);
+            key_saved(kind, r, cx);
+        }
+        None => {
+            ai::secrets::delete(kind.slug());
+            let st = state(cx);
+            st.unsaved.remove(&kind);
+            st.connect_error = None;
+        }
     }
     state(cx).keys.insert(kind, k);
+}
+
+fn key_saved(kind: ServiceKind, r: Result<(), String>, cx: &mut App) {
+    let st = state(cx);
+    match r {
+        Ok(()) => {
+            st.unsaved.remove(&kind);
+        }
+        Err(e) => {
+            eprintln!("dostoevsky: couldn't save the {} key: {e}", kind.slug());
+            st.unsaved.insert(kind);
+            st.connect_error = Some(tr!("Couldn't save the key: {e}", e = e));
+        }
+    }
+    cx.refresh_windows();
+}
+
+/// Where the service's key is: the keychain, or only this run of the app.
+pub fn key_place(kind: ServiceKind, short: bool, cx: &App) -> &'static str {
+    match (get(cx).is_some_and(|a| a.unsaved.contains(&kind)), short) {
+        (true, false) => tr!("key kept until you quit"),
+        (true, true) => tr!("kept until you quit"),
+        (false, false) => crate::os_text::key_in_keyring(),
+        (false, true) => crate::os_text::in_keyring(),
+    }
 }
 
 pub fn on(cx: &App) -> bool {
@@ -435,6 +486,12 @@ fn finish_connect(r: Option<Result<String, AiError>>, cx: &mut App) {
 #[cfg(any(test, feature = "shots"))]
 pub fn set_key_for_tests(kind: ServiceKind, k: &str, cx: &mut App) {
     store_key(kind, Some(k.to_string()), cx);
+}
+
+/// As if the system's keychain had turned the key down.
+#[cfg(test)]
+pub fn key_not_saved_for_tests(kind: ServiceKind, cx: &mut App) {
+    key_saved(kind, Err("no keyring".into()), cx);
 }
 
 pub fn test_connection(cx: &mut App) {

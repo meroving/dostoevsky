@@ -30,6 +30,11 @@ pub fn set(account: &str, secret: &str) -> Result<(), String> {
     keychain::set(KEYCHAIN_SERVICE, account, secret)
 }
 
+/// Whether saving a key may wait on the system: Linux's keyring can ask for a password first.
+pub fn may_prompt() -> bool {
+    cfg!(target_os = "linux") && !in_memory()
+}
+
 pub fn delete(account: &str) {
     if in_memory() {
         MEMORY.with(|m| m.borrow_mut().remove(account));
@@ -109,7 +114,31 @@ mod keychain {
     }
 
     pub fn set(service: &str, account: &str, secret: &str) -> Result<(), String> {
-        entry(service, account)?.set_password(secret).map_err(|e| e.to_string())
+        let entry = entry(service, account)?;
+        #[cfg(target_os = "linux")]
+        default_keyring()?;
+        entry.set_password(secret).map_err(|e| e.to_string())
+    }
+
+    /// Makes the default keyring if there's none, the desktop asking for its password as it
+    /// does for `secret-tool store`. A desktop with automatic login never made a login keyring,
+    /// and the store only looks the `default` alias up, so saving failed with "result not
+    /// returned from SS API" (dsky-fbso.26).
+    #[cfg(target_os = "linux")]
+    fn default_keyring() -> Result<(), String> {
+        use secret_service::{EncryptionType, Error, blocking::SecretService};
+        // Plain: no secret goes over this connection.
+        let ss = SecretService::connect(EncryptionType::Plain).map_err(|e| e.to_string())?;
+        let made = match ss.get_default_collection() {
+            Ok(_) => Ok(()),
+            Err(Error::NoResult) => match ss.create_collection(l10n::tr!("Default keyring"), "default") {
+                Ok(_) => Ok(()),
+                Err(Error::Prompt | Error::PromptDisconnected) => Err(l10n::tr!("no keyring was made").to_string()),
+                Err(e) => Err(e.to_string()),
+            },
+            Err(e) => Err(e.to_string()),
+        };
+        made
     }
 
     pub fn delete(service: &str, account: &str) {

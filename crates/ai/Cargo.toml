@@ -27,6 +27,9 @@ keyring-core = "1.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1.0", features = ["rt-async-io-crypto-rust"] }
+# The same Secret Service client the store uses, to make the default keyring when there's none
+# (a desktop with automatic login has no login keyring; dsky-fbso.26).
+secret-service = { version = "5.2", features = ["rt-async-io-crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = { version = "1.1", default-features = false }

@@ -100,7 +100,7 @@ impl Workspace {
             ServiceKind::OpenRouter => {
                 let (connecting, pasting) = assist::get(cx).map(|a| (a.connecting.is_some(), a.awaiting_paste.is_some())).unwrap_or_default();
                 if assist::key(kind, cx).is_some() {
-                    div().flex().items_center().gap_2().child(ok_mark()).child(div().text_color(c(theme::text())).child(tr!("Connected"))).child(muted(crate::os_text::key_in_keyring()).mr_2()).child(remove(tr!("Disconnect"))).into_any_element()
+                    div().flex().items_center().gap_2().child(ok_mark()).child(div().text_color(c(theme::text())).child(tr!("Connected"))).child(muted(assist::key_place(kind, false, cx)).mr_2()).child(remove(tr!("Disconnect"))).into_any_element()
                 } else if pasting {
                     div()
                         .flex()
@@ -157,7 +157,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(has, |d| d.child(ok_mark()).child(div().text_color(c(theme::text())).child(tr!("Key saved"))).child(muted(crate::os_text::in_keyring()).mr_2()))
+                    .when(has, |d| d.child(ok_mark()).child(div().text_color(c(theme::text())).child(tr!("Key saved"))).child(muted(assist::key_place(kind, true, cx)).mr_2()))
                     .when(!has, |d| d.child(button("ai-paste-key", tr!("Paste key"), true).on_click(move |_, _, cx| assist::paste_key(kind, cx)).test_support()).child(muted(tr!("copy it first"))))
                     .when_some(page.filter(|_| !has), |d, url| {
                         d.child(
@@ -201,7 +201,7 @@ impl Workspace {
                     .when(!address.is_empty(), |d| {
                         d.child(div().text_color(c(theme::text())).child(address))
                             .when(!has_key, |d| d.child(button("ai-paste-key", tr!("Paste key"), false).on_click(move |_, _, cx| assist::paste_key(kind, cx)).test_support()))
-                            .when(has_key, |d| d.child(muted(crate::os_text::key_in_keyring())))
+                            .when(has_key, |d| d.child(muted(assist::key_place(kind, false, cx))))
                     })
                     .child(remove(tr!("Remove")))
                     .into_any_element()
