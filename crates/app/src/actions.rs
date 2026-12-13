@@ -570,7 +570,7 @@ pub fn shortcut_groups() -> Vec<ShortcutGroup> {
                 (tr!("Redo"), Box::new(Redo)),
                 (tr!("Bold"), Box::new(Bold)),
                 (tr!("Italic"), Box::new(Italic)),
-                (tr!("Make a task, tick it, open it again"), Box::new(ToggleTask)),
+                (tr!("Make or tick a task"), Box::new(ToggleTask)),
                 (tr!("Find"), Box::new(Find)),
                 (tr!("Find next"), Box::new(FindNext)),
                 (tr!("Find previous"), Box::new(FindPrevious)),
