@@ -370,6 +370,67 @@ pub fn attach_console() {
 #[cfg(not(windows))]
 pub fn attach_console() {}
 
+/// The app can't open its first window (no graphics adapter can draw it, dsky-fbso.23): the
+/// reason in a log file in the app's folder and in a box the writer sees: a message box on
+/// Windows; zenity, kdialog or a notification on Linux. The caller quits.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn cannot_start(detail: &str) {
+    let title = l10n::tr!("Dostoevsky can’t start");
+    let mut text = l10n::tr!("Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.").to_string();
+    let log = crate::files::support_dir().map(|d| d.join("Dostoevsky.log"));
+    let logged = log.as_ref().is_some_and(|log| {
+        use std::io::Write;
+        let line = format!("{} could not open a window: {detail}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
+        log.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok())
+            && std::fs::OpenOptions::new().create(true).append(true).open(log).and_then(|mut f| f.write_all(line.as_bytes())).is_ok()
+    });
+    if let Some(log) = log.filter(|_| logged) {
+        text = format!("{text}\n\n{}", l10n::tr!("The details are in {file}.", file = log.display()));
+    }
+    show_error(title, &text);
+}
+
+#[cfg(windows)]
+fn show_error(title: &str, text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (title, text) = (wide(title), wide(text));
+    // SAFETY: two NUL-terminated UTF-16 strings that outlive the call; no owner window.
+    unsafe {
+        MessageBoxW(None, windows::core::PCWSTR(text.as_ptr()), windows::core::PCWSTR(title.as_ptr()), MB_OK | MB_ICONERROR);
+    }
+}
+
+/// The first of zenity, kdialog and notify-send that's installed and shows it.
+#[cfg(not(windows))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn show_error(title: &str, text: &str) {
+    use std::process::Command;
+    // zenity reads the text as Pango markup (zenity 4 has no --no-markup).
+    let escaped = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let tries: [(&str, Vec<&str>); 3] = [
+        ("zenity", vec!["--error", "--title", title, "--text", &escaped]),
+        ("kdialog", vec!["--title", title, "--error", text]),
+        ("notify-send", vec!["--app-name=Dostoevsky", "--urgency=critical", "--icon=dialog-error", title, text]),
+    ];
+    // GLib turns down non-ASCII arguments without a UTF-8 locale (started with no LANG).
+    let utf8 = ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty())).is_some_and(|l| l.to_lowercase().replace('-', "").contains("utf8"));
+    for (program, args) in tries {
+        let mut command = Command::new(program);
+        command.args(&args);
+        if !utf8 {
+            command.env("LC_ALL", "C.UTF-8");
+        }
+        // zenity and kdialog wait for OK, and give 1 when the box is closed instead; anything
+        // else (no display, say) means it wasn't seen.
+        if let Ok(status) = command.status() {
+            if matches!(status.code(), Some(0 | 1)) {
+                return;
+            }
+        }
+    }
+}
+
 /// System or per-app (`AppleLanguages`) order, e.g. `ru-RU`, `en-US`.
 #[cfg(target_os = "macos")]
 pub fn preferred_languages() -> Vec<String> {

@@ -153,6 +153,7 @@ pub fn open_model(model: DocModel, cx: &mut App) -> Option<AnyWindowHandle> {
     });
     match handle {
         Ok((h, ws)) => {
+            OPENED.store(true, std::sync::atomic::Ordering::Relaxed);
             cx.default_global::<Windows>().0.push((h, ws.downgrade()));
             #[cfg(feature = "shots")]
             if cx.windows().len() == 1 {
@@ -165,10 +166,19 @@ pub fn open_model(model: DocModel, cx: &mut App) -> Option<AnyWindowHandle> {
         }
         Err(e) => {
             eprintln!("dostoevsky: could not open a window: {e}");
+            // With no window at all, launched from the desktop nothing would show: say why where
+            // the writer sees it, and quit (dsky-fbso.23). A later window failing leaves the others.
+            if cfg!(not(target_os = "macos")) && !OPENED.load(std::sync::atomic::Ordering::Relaxed) {
+                platform::cannot_start(&format!("{e:#}"));
+                std::process::exit(1);
+            }
             None
         }
     }
 }
+
+/// Some document window has opened in this run.
+static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What the front window shows, for the menus: its project's kind, its project's own look and page
 /// settings, and its mode.

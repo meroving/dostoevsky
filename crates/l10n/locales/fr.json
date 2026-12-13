@@ -1403,5 +1403,8 @@
   "Couldn't save the project’s settings: {error}": "Impossible d’enregistrer les réglages du projet : {error}",
   "No hyphens": "Sans césure",
   "Use General’s Settings": "Reprendre ceux de Général",
-  "{project}: {value}": "{project} : {value}"
+  "{project}: {value}": "{project} : {value}",
+  "Dostoevsky can’t start": "Dostoevsky ne peut pas démarrer",
+  "Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "Dostoevsky n’a pas pu ouvrir sa fenêtre : la carte graphique de cet ordinateur n’a pas voulu la dessiner. Mettre à jour le pilote graphique peut aider, ou redémarrer l’ordinateur.",
+  "The details are in {file}.": "Les détails sont dans {file}."
 }

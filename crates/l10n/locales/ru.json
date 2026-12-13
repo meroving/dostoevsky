@@ -1495,5 +1495,8 @@
   "Couldn't save the project’s settings: {error}": "Не удалось сохранить настройки проекта: {error}",
   "No hyphens": "Без переносов",
   "Use General’s Settings": "Взять из «Основных»",
-  "{project}: {value}": "{project}: {value}"
+  "{project}: {value}": "{project}: {value}",
+  "Dostoevsky can’t start": "Dostoevsky не запускается",
+  "Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "Dostoevsky не смог открыть окно: графика этого компьютера не стала его рисовать. Может помочь обновление графического драйвера или перезагрузка компьютера.",
+  "The details are in {file}.": "Подробности — в файле {file}."
 }
