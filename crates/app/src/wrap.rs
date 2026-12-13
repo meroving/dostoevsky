@@ -131,12 +131,26 @@ fn boundaries(layout: &LineLayout, text: &str, full_width: Pixels, hyphens: Opti
         })
         .collect();
     let index_of = |b: WrapBoundary| glyphs.iter().position(|g| g.boundary == b).unwrap_or(0);
+    // Byte offsets a row may start at by UAX #14, worked out only for a line that needs them.
+    let uax: Vec<usize> = if text.chars().any(by_uax) {
+        unicode_linebreak::linebreaks(text).map(|(at, _)| at).collect()
+    } else {
+        Vec::new()
+    };
     for (i, g) in glyphs.iter().enumerate() {
         let (boundary, ch, x) = (g.boundary, g.ch, g.x);
         if ch == '\n' {
             continue;
         }
-        let candidate = if is_word_char(ch) { prev == ' ' && ch != ' ' } else { ch != ' ' };
+        let candidate = if ch == ' ' {
+            false
+        } else if by_uax(ch) || by_uax(prev) {
+            uax.binary_search(&g.byte).is_ok()
+        } else if is_word_char(ch) {
+            prev == ' '
+        } else {
+            true
+        };
         if candidate && first_non_whitespace {
             last_candidate = Some((boundary, x));
         }
@@ -154,7 +168,11 @@ fn boundaries(layout: &LineLayout, text: &str, full_width: Pixels, hyphens: Opti
                 last_candidate = None;
                 run_of_hyphens += 1;
             } else {
-                (last_boundary, last_boundary_x) = last_candidate.take().unwrap_or((boundary, x));
+                (last_boundary, last_boundary_x) = last_candidate.take().unwrap_or_else(|| {
+                    // Nowhere to break: cut the word, but not between a letter and its marks (Thai's vowels).
+                    let k = (last_boundary_ix + 1..=i).rev().find(|&k| at_grapheme(text, glyphs[k].byte)).unwrap_or(i);
+                    (glyphs[k].boundary, glyphs[k].x)
+                });
                 last_boundary_ix = index_of(last_boundary);
                 run_of_hyphens = 0;
             }
@@ -213,6 +231,20 @@ fn hyphen_break(glyphs: &[Glyph], text: &str, i: usize, row: usize, row_x: Pixel
         .filter(|&&p| p >= MIN_SIDE && n - p >= MIN_SIDE)
         .map(|&p| ws + p)
         .find(|&k| glyphs[k].x - row_x + h.width <= width + SLACK && k > row)
+}
+
+/// Characters whose rows break where UAX #14 says, as the PDF's do: letters and marks of the scripts
+/// GPUI's list leaves out (Greek, Hebrew, Arabic, Devanagari, Thai, Chinese, Japanese, Korean…),
+/// which it would break between any two, and CJK punctuation, so `。、」）` never start a row.
+/// Latin and Cyrillic, and the punctuation they share, keep GPUI's rules below. Thai, Lao, Khmer
+/// and Burmese need a dictionary to find words; without one a run longer than the row is cut
+/// between two letters, never before a letter's marks.
+fn by_uax(c: char) -> bool {
+    c >= '\u{0370}' && !('\u{2000}'..='\u{2BFF}').contains(&c) && !is_word_char(c)
+}
+
+fn at_grapheme(text: &str, byte: usize) -> bool {
+    unicode_segmentation::GraphemeCursor::new(byte, text.len(), true).is_boundary(text, 0).unwrap_or(true)
 }
 
 /// GPUI's word characters (`LineWrapper::is_word_char`) and the closing marks it lets a row start with.
@@ -292,6 +324,32 @@ mod tests {
         for c in ['/', '(', '«', '—', ' '] {
             assert!(!is_word_char(c), "{c}");
         }
+    }
+
+
+    #[test]
+    fn other_scripts_break_between_words() {
+        assert_eq!(rows("καλημέρα κόσμε φίλε", px(100.)), ["καλημέρα ", "κόσμε φίλε"]);
+        assert_eq!(rows("مرحبا بالعالم الجميل", px(100.)), ["مرحبا ", "بالعالم ", "الجميل"]);
+        assert_eq!(rows("שלום לכם עולם יקר", px(100.)), ["שלום לכם ", "עולם יקר"]);
+        assert_eq!(rows("नमस्ते दुनिया प्यारी", px(100.)), ["नमस्ते ", "दुनिया ", "प्यारी"]);
+    }
+
+    #[test]
+    fn chinese_and_japanese_break_between_characters_but_not_before_closing_marks() {
+        assert_eq!(rows("我喜欢写作很多", px(50.)), ["我喜欢写作", "很多"]);
+        // A full stop, comma or closing bracket goes back with the character before it.
+        assert_eq!(rows("これは文章です。とても", px(70.)), ["これは文章で", "す。とても"]);
+        assert_eq!(rows("彼は「はい、そう」と言った", px(80.)), ["彼は「はい、そ", "う」と言った"]);
+        assert_eq!(rows("使用Rust编写的", px(50.)), ["使用", "Rust编", "写的"]);
+    }
+
+    #[test]
+    fn a_run_with_nowhere_to_break_keeps_its_marks() {
+        // Thai has no spaces between words; the cut falls before a consonant, not its vowel mark.
+        let r = rows("สวัสดีครับผม", px(70.));
+        assert!(r.iter().skip(1).all(|row| !row.starts_with(|c: char| ('\u{0E31}'..='\u{0E3A}').contains(&c) || ('\u{0E47}'..='\u{0E4E}').contains(&c))), "{r:?}");
+        assert_eq!(r.concat(), "สวัสดีครับผม");
     }
 
     fn split(word: &str) -> Rc<[usize]> {

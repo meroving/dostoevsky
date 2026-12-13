@@ -1701,6 +1701,7 @@ dependencies = [
  "serde_json",
  "smol",
  "spellbook",
+ "unicode-linebreak",
  "unicode-segmentation",
  "update",
  "windows 0.62.2",

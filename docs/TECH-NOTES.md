@@ -247,6 +247,13 @@ Where the implementation differs from the plan above, and why:
 The UI speaks English, German, Spanish, French, Italian, Brazilian Portuguese and Russian:
 Latin and Cyrillic, left to right, so the text engine needed nothing.
 
+- **Rows in other scripts** (`wrap.rs`, dsky-b1fx): the page's wrapper keeps GPUI's word
+  characters for Latin and Cyrillic, which list no other script, so it broke Greek, Arabic or
+  Devanagari words between any two letters. Letters of every other script, and CJK punctuation,
+  break where UAX #14 says (`unicode-linebreak`, as the pdf crate's rows do): Greek, Hebrew,
+  Arabic and Hindi at spaces, Chinese and Japanese between characters but never before `。、」）`.
+  A run with nowhere to break (Thai, which needs a dictionary) is cut between graphemes, never
+  before a vowel mark. Right-to-left paragraphs still wrap in visual order (dsky-95mg).
 - **The English is the key.** `tr!("Open…")` returns `&'static str` in the current language
   (English when a catalog lacks the key); `tr!("New {kind}", kind = k)` fills placeholders;
   `trn!("{n} word", "{n} words", n)` picks the plural form (CLDR rules in `Lang::plural_index`:
