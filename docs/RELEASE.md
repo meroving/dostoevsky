@@ -9,10 +9,9 @@ Dostoevsky ships in these places from the same commit and the same version numbe
 | Channel | Built by | How writers update |
 |---|---|---|
 | GitHub Release (`.dmg`, Windows `.msi`) | `scripts/bundle.sh` for the `.dmg`, or the release workflow run by hand for both (`scripts/msi.sh`, on GitHub's Windows runner) | the app updates itself: downloads in the background, installs at Restart to Update or the next quit (1.0.x: its notice, then Download) |
+| GitHub Release (Linux `.AppImage`, x86_64 and aarch64) | the release workflow (`scripts/appimage.sh`, on GitHub's Ubuntu 22.04 runners) | by hand from the release page, for now |
 | Homebrew (`meroving/tap`) | `scripts/cask.sh` from that `.dmg` | the app updates itself (the cask says `auto_updates true`) |
 | Mac App Store | the maintainers' sandboxed build, uploaded to App Store Connect | the App Store |
-
-The Linux AppImages (`scripts/appimage.sh`, x86_64 and aarch64) are built and tried by CI but not released yet.
 
 **Only the GitHub Release's files update themselves.** It's the `updates` cargo feature (TECH-NOTES §14), which
 `scripts/bundle.sh` turns on for a build signed by the project's team (`UPDATES_TEAM`), so forks
@@ -38,9 +37,10 @@ versions. Its build fails if the update URL turns up in the binary.
 3. **GitHub Release.** Tag `vX.Y.Z` on the same commit and push the tag, build the `.dmg` (§4), then
    `gh release create vX.Y.Z target/bundle/Dostoevsky-X.Y.Z.dmg --verify-tag --title "Dostoevsky X.Y.Z"`.
    Or run the release workflow on the tag (Actions → Release → Run workflow): it builds, signs,
-   notarizes and drafts the release; look it over and publish. Either way the Windows `.msi` comes
-   from the workflow: after a `.dmg` by hand, run it with *Only Windows*, and it adds the `.msi` to
-   the release that's there. The `.msi` isn't signed yet, so Windows warns about an unknown
+   notarizes and drafts the release; look it over and publish. Either way the Windows `.msi`
+   and the Linux AppImages come from the workflow: after a `.dmg` by hand, run it with *No .dmg*
+   (`gh workflow run release.yml -f tag=vX.Y.Z -f no_dmg=true`), and it adds the `.msi` and both
+   AppImages to the release that's there. The `.msi` isn't signed yet, so Windows warns about an unknown
    publisher until there's a code-signing certificate.
 4. **Homebrew.** Update the tap's cask (§5).
 5. **The update, last.** Build and deploy the landing page (§5) on the Mac that holds the release

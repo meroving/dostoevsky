@@ -2,7 +2,7 @@
 
 <h1 align="center">Dostoevsky</h1>
 
-A [writing app for Mac and Windows](https://dostoevsky.app). While you write, it's a quiet page:
+A [writing app for Mac, Windows and Linux](https://dostoevsky.app). While you write, it's a quiet page:
 no marks, the rest of the draft dimmed, the text hidden when someone's looking. When you edit,
 it keeps every version of a word, sentence or paragraph where it belongs. Hover over a phrase,
 press ↓, and read the next version in place. Nothing gets deleted: you choose later, with the
@@ -44,7 +44,10 @@ Free and open source. Website: [dostoevsky.app](https://dostoevsky.app).
   alone (no administrator), opens `.md` files and updates itself like the `.dmg`. It isn't signed
   yet, so Windows says the publisher is unknown: choose *More info* → *Run anyway*.
 - **Homebrew**: `brew install meroving/tap/dostoevsky`, and `brew upgrade` for new versions.
-- **Linux** has no package yet; it builds and runs from source.
+- **Linux**: the AppImage from the same release, for x86_64 or aarch64 (ARM). One file that runs on
+  any desktop from Ubuntu 22.04 (glibc 2.35) on, Wayland or X11: make it executable
+  (`chmod +x Dostoevsky-*.AppImage`) and open it. Spelling uses the system's Hunspell dictionaries
+  (`hunspell-en-us` and the like). It doesn't update itself yet: new versions are on the release page.
 - Or build it yourself: see [Build and run](#build-and-run).
 
 ---

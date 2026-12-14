@@ -456,8 +456,9 @@ decisions behind it: `internal/mockups/auto-update.html`.
   not at all, never asks dostoevsky.app; a fork with its own feed changes `FEED_URL`
   (`crates/update/src/net.rs`), the key and team (`trust.rs`) and `UPDATES_TEAM`. The App Store
   build has no update code at all (App Review 2.4.5); its build script fails if the binary names
-  `version.json`. Plain `cargo run` builds don't check. The AppImage built with `UPDATES=1` only
-  offers Download (its `Place` is always Download).
+  `version.json`. Plain `cargo run` builds don't check. The released AppImage is built without
+  it: the feed has no Linux entry and `Platform::current()` no Linux, so a build with `UPDATES=1`
+  checks and never offers anything.
 - **On by default.** Preferences → General → *Update automatically* (`prefs.auto_update`); unset,
   it follows 1.0.x's opt-in answer (`check_updates`): a writer who said no keeps it off. Off, the
   app checks nothing by itself; *Check for Updates…* (the App menu; Help off the Mac) and *Check

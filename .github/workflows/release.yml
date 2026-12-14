@@ -1,10 +1,10 @@
 # Manual only: Actions → Release → Run workflow, with a vX.Y.Z tag that's already pushed → a
 # universal .dmg signed with the Developer ID, notarized and stapled, attached to a draft GitHub
 # Release (dsky-a8n.10, docs/RELEASE.md §4 and §5), and beside it the Windows .msi (dsky-fbso.14),
-# updating itself. Look the draft over, then publish it; the Homebrew cask for that .dmg is
-# in the run's summary. The .dmg is usually built locally (docs/RELEASE.md §4): then run this with
-# "Only Windows" once the release exists, and it adds the .msi to it. Pushing a tag runs nothing.
-# The Linux AppImage (scripts/appimage.sh) isn't released yet: ci.yml builds and tries it until it is.
+# updating itself, and the Linux AppImages for x86_64 and aarch64 (dsky-fbso.13), which don't yet.
+# Look the draft over, then publish it; the Homebrew cask for that .dmg is in the run's summary.
+# The .dmg is usually built locally (docs/RELEASE.md §4): then run this with "No .dmg" once the
+# release exists, and it adds the .msi and the AppImages to it. Pushing a tag runs nothing.
 #
 # Repository secrets (NEEDS OWNER):
 #   DEVELOPER_ID_P12           base64 of a .p12 with the "Developer ID Application" certificate and its key
@@ -19,8 +19,8 @@ on:
       tag:
         description: 'The release tag, already pushed (vX.Y.Z)'
         required: true
-      windows_only:
-        description: 'Only Windows: the release and its .dmg already exist'
+      no_dmg:
+        description: 'No .dmg: the release and its .dmg already exist; only Windows and Linux'
         type: boolean
         default: false
 
@@ -36,7 +36,7 @@ env:
 
 jobs:
   dmg:
-    if: ${{ !inputs.windows_only }}
+    if: ${{ !inputs.no_dmg }}
     runs-on: macos-15
     timeout-minutes: 75
     steps:
@@ -163,3 +163,64 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" target/bundle/Dostoevsky-*-x64.msi --clobber
+
+  appimage:
+    # Each AppImage built on the oldest Ubuntu it should run on, as ci.yml does, and started under
+    # Xvfb with Mesa's software Vulkan before it's attached. No update check: off the Mac and
+    # Windows the feed has nothing to offer yet (TECH-NOTES §14).
+    needs: dmg
+    if: ${{ always() && (needs.dmg.result == 'success' || needs.dmg.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+
+      - name: The tag matches Cargo.toml
+        run: |
+          v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          [ "v$v" = "$TAG" ] || { echo "::error::tag $TAG, Cargo.toml says $v"; exit 1; }
+
+      - name: GPUI's Linux libraries; Xvfb and software Vulkan to start the app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libxcb1-dev \
+            libasound2-dev libzstd-dev xvfb xauth mesa-vulkan-drivers libvulkan1
+
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+
+      - name: The AppImage
+        run: scripts/appimage.sh
+
+      - name: It starts and stays open
+        run: |
+          app="$(ls target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage)"
+          export APPIMAGE_EXTRACT_AND_RUN=1 DOSTOEVSKY_SUPPORT_DIR="$RUNNER_TEMP/support"
+          set +e
+          timeout 20 xvfb-run -a "$app" > "$RUNNER_TEMP/app.log" 2>&1
+          code=$?
+          set -e
+          tail -30 "$RUNNER_TEMP/app.log"
+          [ "$code" = 124 ] || { echo "::error::the AppImage exited ($code) instead of staying open"; exit 1; }
+
+      - name: Attach it to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage --clobber
