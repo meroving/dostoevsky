@@ -1058,6 +1058,11 @@ impl Workspace {
                     ),
             )
             .into_any_element(),
+            // Linux, from an AppImage only (dsky-fbso.27).
+            match crate::desktop_entry::offer::in_menu(cx) {
+                Some(on) => row(tr!("In the app menu"), None, toggle_with("in-app-menu", on, crate::desktop_entry::offer::set_in_menu)).into_any_element(),
+                None => div().into_any_element(),
+            },
             #[cfg(feature = "updates")]
             row(
                 tr!("Update automatically"),

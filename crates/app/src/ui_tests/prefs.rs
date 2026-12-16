@@ -654,3 +654,50 @@ fn import_and_export_settings() {
     assert!(!ui.app.has_pending_prompt(), "nothing to import asks nothing");
     assert_eq!(ui.status().as_deref(), Some("Couldn’t import these settings"));
 }
+
+/// dsky-fbso.27: from an AppImage the desktop doesn't know, the foot line offers to add the app
+/// 10 s in; Not Now waits for the next launch, Add moves it to ~/Applications and writes the entry,
+/// and Preferences → General → In the app menu takes it away again.
+#[test]
+fn an_appimage_offers_to_join_the_desktop() {
+    use crate::desktop_entry::{offer, Dirs};
+    let home = std::env::temp_dir().join(format!("dostoevsky-offer-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("Downloads")).unwrap();
+    let dirs = Dirs { data: home.join(".local/share"), config: home.join(".config"), system: home.join("usr-share"), home: home.clone() };
+    let img = home.join("Downloads/Dostoevsky-1.3.1-x86_64.AppImage");
+    std::fs::write(&img, "ELF").unwrap();
+    offer::PRETEND.with(|p| *p.borrow_mut() = Some((img.clone(), dirs.clone())));
+
+    let mut ui = Ui::open(DOC);
+    ui.with_app(offer::launched);
+    assert!(!ui.has_element("desktop-add"), "not at once");
+    ui.advance(std::time::Duration::from_secs(11));
+    assert!(ui.has_element("desktop-add"));
+    ui.click_id("desktop-not-now");
+    assert!(!ui.has_element("desktop-add"));
+    assert_eq!(prefs(&ui).linux_add_declined, 1);
+
+    // The next launch asks again.
+    ui.with_app(offer::launched);
+    ui.advance(std::time::Duration::from_secs(11));
+    ui.click_id("desktop-add");
+    let moved = home.join("Applications/Dostoevsky.AppImage");
+    assert!(moved.exists() && !img.exists(), "out of Downloads");
+    assert_eq!(ui.status().as_deref(), Some("Added to your apps · moved to ~/Applications"));
+    assert!(!ui.has_element("desktop-add"));
+    assert!(crate::desktop_entry::added(&dirs));
+
+    ui.keys("cmd-,");
+    scroll_to(&mut ui, "in-app-menu");
+    ui.click_id("in-app-menu");
+    assert!(!crate::desktop_entry::added(&dirs), "off takes the entry away");
+    assert!(moved.exists(), "but not the AppImage");
+
+    // A second Not Now retires the offer.
+    ui.set_prefs(|p| p.linux_add_declined = offer::DECLINES);
+    ui.with_app(offer::launched);
+    ui.advance(std::time::Duration::from_secs(11));
+    assert!(!ui.has_element("desktop-add"));
+    offer::PRETEND.with(|p| *p.borrow_mut() = None);
+}

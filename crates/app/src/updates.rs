@@ -607,6 +607,16 @@ mod check {
         None
     }
 
+    /// The AppImage was moved (Add Dostoevsky to your apps, desktop_entry.rs): updates replace it
+    /// at its new path.
+    pub fn moved_to(appimage: PathBuf, cx: &mut App) {
+        if let Some(u) = cx.try_global::<Updates>() {
+            if matches!(u.place, Place::InPlace(_)) {
+                cx.global_mut::<Updates>().place = Place::InPlace(appimage);
+            }
+        }
+    }
+
     /// Move to Applications: copies this app there (replacing an older copy), and the helper opens
     /// it once this one has quit.
     #[cfg(target_os = "macos")]

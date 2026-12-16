@@ -420,7 +420,7 @@ impl Workspace {
         self.status_reveal = Some(path);
     }
 
-    fn flash_status_for(&mut self, msg: impl Into<SharedString>, ms: u64, cx: &mut Context<Self>) {
+    pub(crate) fn flash_status_for(&mut self, msg: impl Into<SharedString>, ms: u64, cx: &mut Context<Self>) {
         self.status = Some((msg.into(), Instant::now()));
         self.status_reveal = None;
         self.status_held = false;
@@ -1918,6 +1918,8 @@ impl Render for Workspace {
         let update_line = (status.is_none() && !self.typing).then(|| crate::updates::line(cx)).flatten();
         #[cfg(not(feature = "updates"))]
         let update_line: Option<AnyElement> = None;
+        // Linux: the offer to join the desktop, in the same place, after any update line.
+        let update_line = update_line.or_else(|| (status.is_none() && !self.typing).then(|| crate::desktop_entry::offer::line(cx)).flatten());
 
         let mut ctx = KeyContext::new_with_defaults();
         ctx.add("Workspace");

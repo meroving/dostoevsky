@@ -13,6 +13,7 @@ mod bookmarks;
 mod clipboard;
 mod comments;
 mod context_menu;
+mod desktop_entry;
 mod count;
 mod cuts;
 mod cuts_panel;
@@ -808,6 +809,8 @@ fn main() {
         if !scripted() || std::env::var_os("DOSTOEVSKY_UPDATES_URL").is_some() {
             updates::launched(cx);
         }
+        // Linux, from an AppImage the desktop doesn't know: the offer to add it (dsky-fbso.27).
+        desktop_entry::offer::launched(cx);
     });
 }
 

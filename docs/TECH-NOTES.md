@@ -335,6 +335,20 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   next one. Without the right (a launch from a background process) Windows flashes the taskbar
   button instead. A killed app's pipe goes with its
   handles. Linux passes no activation token, so a Wayland compositor may only mark the window.
+- **The AppImage joins the desktop** (`desktop_entry.rs`, dsky-fbso.27, mockup linux-desktop): a
+  downloaded AppImage runs, but with no desktop entry the launcher doesn't list it, Files can't open
+  `.md` with it and the dock shows a gear (it can't match the window's app id). 10 s after a launch
+  from an AppImage the desktop doesn't know (no app entry of its own or a package's, no entry another
+  tool such as AppImageLauncher or Gear Lever wrote whose `Exec` names the file) the foot line says
+  *Add Dostoevsky to your apps · Add · Not Now*; Not Now waits for the next launch, a second retires
+  it (`Prefs::linux_add_declined`). Add moves a file sitting in Downloads, Desktop, `/tmp` or the home
+  folder to `~/Applications/Dostoevsky.AppImage` (never over another file; a failed rename across
+  disks leaves it), tells the updater its new path (`updates::moved_to`), writes
+  `$XDG_DATA_HOME/applications/app.dostoevsky.Dostoevsky.desktop` (the packaged entry with `Exec=` and
+  `TryExec=` set to the file, marked `X-Dostoevsky-Added`) and the icons, makes the app Markdown's
+  default only if `xdg-mime` names none, and refreshes the desktop's caches. Preferences → General →
+  *In the app menu* (from an AppImage only) adds or takes away the entry, the icons and a default it
+  set, never the file. A later launch from a new place, the old file gone, points the entry there.
 - **Spelling off the Mac** (`hunspell.rs`, dsky-fbso.4): the Mac's `NSSpellChecker` checks a
   word in any of the writer's languages, so off the Mac a word is right when any of its
   dictionaries knows it: one Hunspell dictionary per language the writer reads (the UI's, the
