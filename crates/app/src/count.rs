@@ -42,20 +42,6 @@ pub fn reading_time(words: usize) -> String {
     if words == 0 { "—".into() } else { tr!("{minutes} min", minutes = words.div_ceil(READING_WPM)) }
 }
 
-pub fn thousands(n: usize) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    // A comma is a decimal point elsewhere; the bundled fonts have no narrow no-break space.
-    let sep = if l10n::current() == l10n::Lang::En { ',' } else { '\u{a0}' };
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(sep);
-        }
-        out.push(ch);
-    }
-    out
-}
-
 impl Workspace {
     pub fn count_columns(&self, cx: &App) -> Vec<Column> {
         let m = self.model.read(cx);
@@ -133,9 +119,9 @@ impl Workspace {
                         .children(cols.iter().map(|col| div().w(px(70.)).flex_none().text_right().child(col.label))),
                 )
             })
-            .child(row(tr!("words"), cols.iter().map(|k| (thousands(k.words), false)).collect()))
-            .child(row(tr!("characters"), cols.iter().map(|k| (thousands(k.chars), false)).collect()))
-            .child(row(tr!("paragraphs"), cols.iter().map(|k| (thousands(k.paragraphs), false)).collect()))
+            .child(row(tr!("words"), cols.iter().map(|k| (l10n::thousands(k.words), false)).collect()))
+            .child(row(tr!("characters"), cols.iter().map(|k| (l10n::thousands(k.chars), false)).collect()))
+            .child(row(tr!("paragraphs"), cols.iter().map(|k| (l10n::thousands(k.paragraphs), false)).collect()))
             .child(row(tr!("reading time"), cols.iter().map(|k| (reading_time(k.words), false)).collect()))
             .child(
                 div()
@@ -232,11 +218,11 @@ impl Workspace {
 }
 
 pub fn counter_text(shows: CounterShows, words: usize, chars: usize, selected: bool) -> String {
-    let w = || trn!("{count} word", "{count} words", words, count = thousands(words));
-    let selected_words = || trn!("{count} word selected", "{count} words selected", words, count = thousands(words));
+    let w = || trn!("{count} word", "{count} words", words, count = l10n::thousands(words));
+    let selected_words = || trn!("{count} word selected", "{count} words selected", words, count = l10n::thousands(words));
     match shows {
         CounterShows::WordsChars => {
-            let ch = trn!("{count} char", "{count} chars", chars, count = thousands(chars));
+            let ch = trn!("{count} char", "{count} chars", chars, count = l10n::thousands(chars));
             if selected { tr!("{words} {chars} selected", words = w(), chars = ch) } else { format!("{} {ch}", w()) }
         }
         CounterShows::Words if !selected => w(),
@@ -247,14 +233,11 @@ pub fn counter_text(shows: CounterShows, words: usize, chars: usize, selected: b
 
 #[cfg(test)]
 mod tests {
-    use super::{counter_text, reading_time, thousands};
+    use super::{counter_text, reading_time};
     use crate::prefs::CounterShows;
 
     #[test]
     fn numbers() {
-        assert_eq!(thousands(7), "7");
-        assert_eq!(thousands(1284), "1,284");
-        assert_eq!(thousands(1_000_000), "1,000,000");
         assert_eq!(reading_time(0), "—");
         assert_eq!(reading_time(1), "1 min");
         assert_eq!(reading_time(231), "2 min");

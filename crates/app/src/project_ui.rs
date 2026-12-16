@@ -13,7 +13,6 @@ use crate::format;
 use crate::model::{DocModel, ModelEvent};
 use crate::prefs::{Autosave, Prefs};
 use crate::project::{self, Day, Kind, Rename, Tree};
-use crate::sheets::group_thousands;
 use crate::theme::{self, c, ca};
 use crate::view::{Mode, TextView, ViewEvent};
 use crate::workspace::{self, Workspace};
@@ -293,7 +292,7 @@ impl ProjectWindow {
                 let words: Option<usize> = (!journal).then(|| g.entries.iter().filter_map(|e| self.words(&e.path, live)).sum());
                 // Today's heading above already says the year.
                 let title = if i == 0 && rows.len() == 2 { title.trim_end_matches(&format!(" {}", today.year)).to_string() } else { title.clone() };
-                rows.push(Row::Head { title, dir: g.dir.clone(), detail: words.map(group_thousands), collapsed: collapsible.then_some(collapsed) });
+                rows.push(Row::Head { title, dir: g.dir.clone(), detail: words.map(l10n::thousands), collapsed: collapsible.then_some(collapsed) });
             }
             if i == 0 && today_missing && rows.len() == 1 {
                 rows.push(self.today_row(today, live_open));
@@ -307,7 +306,7 @@ impl ProjectWindow {
                     let open = self.open_of(&e.path, live_open).unwrap_or(0);
                     Row::File { path: e.path.clone(), no: e.day.map(Day::label).unwrap_or_default(), label, detail: String::new(), placeholder: false, loose: false, open }
                 } else {
-                    let detail = if plain { when(e.modified) } else { self.words(&e.path, live).map(group_thousands).unwrap_or_default() };
+                    let detail = if plain { when(e.modified) } else { self.words(&e.path, live).map(l10n::thousands).unwrap_or_default() };
                     // A folder's row shows the whole name, `01-` and all: no number beside it.
                     let no = if plain { String::new() } else { e.number.map(|n| n.to_string()).unwrap_or_default() };
                     Row::File { path: e.path.clone(), no, label: e.label.clone(), detail, placeholder: false, loose: false, open: 0 }
@@ -335,10 +334,10 @@ impl ProjectWindow {
                 Kind::Journal => tr!("not in the journal"),
                 Kind::Folder => tr!("not in the folder"),
             };
-            rows.push(Row::Head { title: title.to_string(), dir, detail: Some(group_thousands(words)), collapsed: Some(collapsed) });
+            rows.push(Row::Head { title: title.to_string(), dir, detail: Some(l10n::thousands(words)), collapsed: Some(collapsed) });
             if !collapsed {
                 for e in &self.tree.loose {
-                    let detail = self.words(&e.path, live).map(group_thousands).unwrap_or_default();
+                    let detail = self.words(&e.path, live).map(l10n::thousands).unwrap_or_default();
                     rows.push(Row::File { path: e.path.clone(), no: String::new(), label: e.label.clone(), detail, placeholder: false, loose: true, open: 0 });
                 }
             }
@@ -350,7 +349,7 @@ impl ProjectWindow {
             let title = self.tree.notes_name().unwrap_or_default().trim_end_matches('/').to_string();
             let detail = match n {
                 0 => tr!("empty").to_string(),
-                n => trn!("{count} file", "{count} files", n, count = group_thousands(n)),
+                n => trn!("{count} file", "{count} files", n, count = l10n::thousands(n)),
             };
             rows.push(Row::Head { title, dir: key, detail: Some(detail), collapsed: Some(shut) });
             let top_after = self.tree.notes.first().filter(|g| g.title.is_none()).and_then(|g| g.entries.last()).map(|e| e.path.clone());
@@ -373,7 +372,7 @@ impl ProjectWindow {
                         continue;
                     }
                     for e in &g.entries {
-                        let detail = self.words(&e.path, live).map(group_thousands).unwrap_or_default();
+                        let detail = self.words(&e.path, live).map(l10n::thousands).unwrap_or_default();
                         rows.push(Row::File { path: e.path.clone(), no: String::new(), label: e.label.clone(), detail, placeholder: false, loose: false, open: 0 });
                     }
                     if g.title.is_some() {
@@ -488,8 +487,8 @@ impl ProjectWindow {
         let groups = &self.tree.main;
         let n: usize = groups.iter().map(|g| g.entries.len()).sum();
         let words: usize = groups.iter().flat_map(|g| g.entries.iter()).filter_map(|e| self.words(&e.path, live)).sum();
-        let words = trn!("{count} word", "{count} words", words, count = group_thousands(words));
-        let count = group_thousands(n);
+        let words = trn!("{count} word", "{count} words", words, count = l10n::thousands(words));
+        let count = l10n::thousands(n);
         match self.tree.kind {
             Kind::Book => format!("{words} · {}", trn!("{count} chapter", "{count} chapters", n, count = count)),
             Kind::Journal => format!("{} · {words}", trn!("{count} entry", "{count} entries", n, count = count)),
@@ -2189,7 +2188,7 @@ impl Workspace {
                     .when(!empty, |d| {
                         // The open tasks share the summary's line: "24 entries · 5 340 words · 5 tasks".
                         let tasks = open_total.map(|n| {
-                            let label = trn!("{n} task", "{n} tasks", n, n = group_thousands(n));
+                            let label = trn!("{n} task", "{n} tasks", n, n = l10n::thousands(n));
                             div()
                                 .id("project-open")
                                 .cursor_pointer()

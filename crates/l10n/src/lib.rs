@@ -185,6 +185,34 @@ pub fn negotiate<S: AsRef<str>>(preferred: &[S]) -> Lang {
 }
 
 /// `key` in the current language. Use [`tr!`], which the catalog test can see.
+/// A count with its thousands grouped as the UI's language writes them (CLDR): 1,284 in
+/// English, 1.284 in German, Spanish, Italian and Portuguese, 1 284 in French and Russian with
+/// a no-break space (the bundled fonts have no narrow one). Spanish leaves four digits alone.
+pub fn thousands(n: usize) -> String {
+    thousands_in(current(), n)
+}
+
+pub fn thousands_in(lang: Lang, n: usize) -> String {
+    let (sep, min_digits) = match lang {
+        Lang::En => (',', 4),
+        Lang::De | Lang::It | Lang::PtBr => ('.', 4),
+        Lang::Es => ('.', 5),
+        Lang::Fr | Lang::Ru => ('\u{a0}', 4),
+    };
+    let s = n.to_string();
+    if s.len() < min_digits {
+        return s;
+    }
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(sep);
+        }
+        out.push(ch);
+    }
+    out
+}
+
 pub fn tr(key: &'static str) -> &'static str {
     match catalog(current()).and_then(|c| c.get(key)) {
         Some(Entry::Text(s)) => s,
@@ -289,6 +317,21 @@ macro_rules! trn {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn thousands_by_language() {
+        use super::{thousands_in, Lang};
+        assert_eq!(thousands_in(Lang::En, 7), "7");
+        assert_eq!(thousands_in(Lang::En, 1284), "1,284");
+        assert_eq!(thousands_in(Lang::En, 1_000_000), "1,000,000");
+        assert_eq!(thousands_in(Lang::De, 1284), "1.284");
+        assert_eq!(thousands_in(Lang::PtBr, 12_345), "12.345");
+        assert_eq!(thousands_in(Lang::It, 999), "999");
+        assert_eq!(thousands_in(Lang::Es, 1284), "1284");
+        assert_eq!(thousands_in(Lang::Es, 12_345), "12.345");
+        assert_eq!(thousands_in(Lang::Fr, 1284), "1\u{a0}284");
+        assert_eq!(thousands_in(Lang::Ru, 1_234_567), "1\u{a0}234\u{a0}567");
+    }
+
     use super::*;
 
     #[test]

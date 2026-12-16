@@ -266,7 +266,7 @@ impl Workspace {
                 .test_support(),
         );
 
-        let summary = trn!("{count} word", "{count} words", words, count = crate::sheets::group_thousands(words));
+        let summary = trn!("{count} word", "{count} words", words, count = l10n::thousands(words));
         let strip = crate::panels::strip_at_top(self.tab_strip(side, cx));
         let foot = self.render_panel_foot(cx);
         let el = crate::panels::frame(div().id("file-panel").test_support(), side, cx)

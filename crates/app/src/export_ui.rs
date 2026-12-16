@@ -327,10 +327,6 @@ fn language_of(book: &Book) -> Option<String> {
     prose::detect(&sample).map(|l| l.code().to_string())
 }
 
-fn group_thousands(n: usize) -> String {
-    crate::sheets::group_thousands(n)
-}
-
 impl Workspace {
     fn export_key(&self, cx: &App) -> Option<PathBuf> {
         self.project_root().map(Path::to_path_buf).or_else(|| self.model.read(cx).path.clone())
@@ -387,7 +383,7 @@ impl Workspace {
         let html = export::html::fragment(&book, ChapterTitles::Headings);
         let words = english::word_count(&md);
         crate::clipboard::write_rich(&md, &html, cx);
-        self.flash_status(trn!("Copied the final text · {n} word", "Copied the final text · {n} words", words, n = group_thousands(words)), cx);
+        self.flash_status(trn!("Copied the final text · {n} word", "Copied the final text · {n} words", words, n = l10n::thousands(words)), cx);
     }
 
     pub fn export(&mut self, _: &Export, window: &mut Window, cx: &mut Context<Self>) {
@@ -835,11 +831,11 @@ impl Workspace {
             .into_any_element();
 
         let page_words = english::word_count(&f.page_book.chapters[0].markdown);
-        let mut what = vec![(false, if in_book { tr!("This chapter").to_string() } else { tr!("This page").to_string() }, trn!("{n} word", "{n} words", page_words, n = group_thousands(page_words)).to_string(), true)];
+        let mut what = vec![(false, if in_book { tr!("This chapter").to_string() } else { tr!("This page").to_string() }, trn!("{n} word", "{n} words", page_words, n = l10n::thousands(page_words)).to_string(), true)];
         match &f.whole {
             Some(b) => {
                 let w = b.words();
-                what.push((true, tr!("Whole book").to_string(), format!("{} · {}", group_thousands(w), trn!("{n} ch", "{n} ch", b.chapters.len(), n = b.chapters.len())), true));
+                what.push((true, tr!("Whole book").to_string(), format!("{} · {}", l10n::thousands(w), trn!("{n} ch", "{n} ch", b.chapters.len(), n = b.chapters.len())), true));
             }
             None => what.push((true, tr!("Whole book").to_string(), tr!("not a book").to_string(), false)),
         }
@@ -1345,11 +1341,11 @@ impl Workspace {
             (Some(t), _) => {
                 let book = f.book();
                 let words = book.words();
-                let mut s = vec![trn!("{n} word", "{n} words", words, n = group_thousands(words)).to_string()];
+                let mut s = vec![trn!("{n} word", "{n} words", words, n = l10n::thousands(words)).to_string()];
                 if f.whole_book {
                     s.push(trn!("{n} chapter", "{n} chapters", book.chapters.len(), n = book.chapters.len()).to_string());
                 }
-                s.push(trn!("{n} line", "{n} lines", t.lines().count(), n = group_thousands(t.lines().count())).to_string());
+                s.push(trn!("{n} line", "{n} lines", t.lines().count(), n = l10n::thousands(t.lines().count())).to_string());
                 div().child(s.join(" · ")).into_any_element()
             }
             (None, Some(pdf)) => {
@@ -1364,7 +1360,7 @@ impl Workspace {
                     let ch = f.book().chapters.len();
                     trn!("{n} chapter", "{n} chapters", ch, n = ch).to_string()
                 } else {
-                    let mut s = trn!("{page} of {n} page", "{page} of {n} pages", pages, page = page + 1, n = group_thousands(pages)).to_string();
+                    let mut s = trn!("{page} of {n} page", "{page} of {n} pages", pages, page = page + 1, n = l10n::thousands(pages)).to_string();
                     s.push_str(&format!(" · {}", f.paper.label()));
                     if let Some(c) = comments {
                         s.push_str(&format!(" · {c}"));

@@ -267,7 +267,8 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   `bundle.sh`) so AppKit's own panels and menu items follow.
 - **Write whole phrases.** A noun slotted into a phrase breaks gender and case, so menus have one
   key per project kind ("New Chapter", "New Day"). `{count}` is a number already grouped
-  (thousands: a comma in English, a no-break space elsewhere). "one"/"them" choices are plain
+  (`l10n::thousands`, CLDR's separator: 1,284 in English, 1.284 in German, Italian and
+  Portuguese, a no-break space in French and Russian, and Spanish groups only from five digits). "one"/"them" choices are plain
   keys picked by `n == 1`, not plurals: Russian's "one" form also serves 21. A word shortened in
   a label takes no full stop, whatever the language's habit in prose: "Вкл"/"Выкл", "{n} гл",
   "Min", "cap", never "Вкл." or "Kap.".

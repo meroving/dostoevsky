@@ -614,7 +614,7 @@ impl Workspace {
 
     fn render_source(&mut self, cx: &mut Context<Self>) -> (AnyElement, AnyElement) {
         let text = self.source_text(cx);
-        let meta = trn!("{count} byte", "{count} bytes", text.len(), count = group_thousands(text.len()));
+        let meta = trn!("{count} byte", "{count} bytes", text.len(), count = l10n::thousands(text.len()));
         let copy_text = text.clone();
         let title = div()
             .flex()
@@ -648,7 +648,7 @@ impl Workspace {
                     "… {count} more line. Copy takes it too.",
                     "… {count} more lines. Copy takes them all.",
                     more,
-                    count = group_thousands(more)
+                    count = l10n::thousands(more)
                 )))
             })
             .into_any_element();
@@ -1324,7 +1324,7 @@ impl Workspace {
                     .gap_3()
                     .child(toggle("memory", p.remember_pairings, |p, v| p.remember_pairings = v))
                     .when(remembered > 0, |d| {
-                        d.child(div().text_size(px(11.5)).text_color(c(theme::muted())).child(trn!("{count} remembered", "{count} remembered", remembered, count = group_thousands(remembered))))
+                        d.child(div().text_size(px(11.5)).text_color(c(theme::muted())).child(trn!("{count} remembered", "{count} remembered", remembered, count = l10n::thousands(remembered))))
                             .child(button("forget-memory", tr!("Forget…"), false).on_click(cx.listener(|this, _, w, cx| this.forget_memory(w, cx))).test_support())
                     }),
             )
@@ -1364,7 +1364,7 @@ impl Workspace {
 
     fn forget_memory(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let n = crate::memory::Memory::count(cx);
-        let words = trn!("Forget the one remembered word?", "Forget {count} remembered words?", n, count = group_thousands(n));
+        let words = trn!("Forget the one remembered word?", "Forget {count} remembered words?", n, count = l10n::thousands(n));
         let steers = crate::memory::Memory::steer_count(cx);
         let title = if steers == 0 { words } else { trn!("{words} And the one steer.", "{words} And {n} steers.", steers, words = words) };
         let rx = window.prompt(
@@ -1764,21 +1764,9 @@ fn tilde(path: &std::path::Path) -> String {
     }
 }
 
-pub(crate) fn group_thousands(n: usize) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push('\u{2009}');
-        }
-        out.push(ch);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{group_thousands, shortcut_column_count, shortcut_columns};
+    use super::{shortcut_column_count, shortcut_columns};
 
     #[test]
     fn shortcut_columns_are_even_runs() {
@@ -1794,12 +1782,5 @@ mod tests {
         assert_eq!(shortcut_column_count(800.), 3);
         assert_eq!(shortcut_column_count(1106.), 4);
         assert_eq!(shortcut_column_count(3000.), 4);
-    }
-
-    #[test]
-    fn thousands() {
-        assert_eq!(group_thousands(3778), "3\u{2009}778");
-        assert_eq!(group_thousands(12), "12");
-        assert_eq!(group_thousands(1_234_567), "1\u{2009}234\u{2009}567");
     }
 }
