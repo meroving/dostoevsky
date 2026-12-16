@@ -889,6 +889,8 @@ impl Workspace {
                     ),
                 )
                 .into_any_element(),
+                // Linux: the Hunspell dictionaries, and Add… (dsky-67pw.4).
+                crate::dictionaries::row(cx).unwrap_or_else(|| div().into_any_element()),
                 // The caret looks the same in writing and editing.
                 heading(tr!("CARET")),
                 row(

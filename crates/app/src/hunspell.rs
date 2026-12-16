@@ -55,9 +55,49 @@ pub fn dictionary_dirs() -> Vec<PathBuf> {
             dirs.push(dir.join("myspell/dicts"));
         }
     }
+    // Last, so the system's or the writer's own dictionary for the same language wins.
+    dirs.extend(bundled_dir());
     let mut seen = HashSet::new();
     dirs.retain(|d| seen.insert(d.clone()));
     dirs
+}
+
+/// The AppImage's own dictionaries (English, dsky-67pw.4): `usr/share/dostoevsky/dictionaries`
+/// beside `usr/bin/dostoevsky`, from `scripts/appimage.sh`.
+fn bundled_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.parent()?.join("share/dostoevsky/dictionaries"))
+}
+
+/// The writer's own dictionaries, which Preferences → Writing → *Add…* copies in.
+pub fn own_dir() -> Option<PathBuf> {
+    crate::files::support_dir().map(|d| d.join("Dictionaries"))
+}
+
+/// The languages `dirs` has a dictionary for, as language codes, in `languages`' order.
+pub fn present(dirs: &[PathBuf], languages: &[String]) -> Vec<String> {
+    let found = available(dirs);
+    let mut out: Vec<String> = Vec::new();
+    for (name, _) in pick(&found, languages) {
+        let lang = name.split(['_', '-']).next().unwrap_or("").to_lowercase();
+        if !out.contains(&lang) {
+            out.push(lang);
+        }
+    }
+    out
+}
+
+/// Copies a `.dic` and the `.aff` beside it into `to`; the dictionary's name (`de_DE`).
+pub fn add_dictionary(dic: &Path, to: &Path) -> std::io::Result<String> {
+    let aff = dic.with_extension("aff");
+    let name = dic.file_stem().and_then(|n| n.to_str()).filter(|_| dic.extension().is_some_and(|e| e == "dic") && aff.is_file());
+    let Some(name) = name else {
+        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "a .dic with its .aff beside it"));
+    };
+    std::fs::create_dir_all(to)?;
+    std::fs::copy(&aff, to.join(format!("{name}.aff")))?;
+    std::fs::copy(dic, to.join(format!("{name}.dic")))?;
+    Ok(name.to_string())
 }
 
 /// The languages to spell in, as `ru_RU` or `en`: the UI's, the system's in order, English.
@@ -263,7 +303,7 @@ fn encoding_of(aff: &[u8]) -> Result<&'static encoding_rs::Encoding, String> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Hunspell, available, encoding_of, pick, words};
+    use super::{Hunspell, add_dictionary, available, encoding_of, pick, present, words};
     use crate::spell::Speller;
 
     const EN_AFF: &str = "SET UTF-8\nTRY esianrtolcdugmphbyfvkwzESIANRTOLCDUGMPHBYFVKWZ'\nSFX S Y 1\nSFX S 0 s .\n";
@@ -304,6 +344,23 @@ mod tests {
         // Char ranges, not bytes.
         let ranges: Vec<_> = words("Ёж и ёлка").into_iter().map(|(r, _)| r).collect();
         assert_eq!(ranges, [0..2, 3..4, 5..9]);
+    }
+
+    #[test]
+    fn languages_with_and_without_a_dictionary() {
+        let sys = dir("sys");
+        put(&sys.0, "en_US", EN_AFF.as_bytes(), EN_DIC.as_bytes());
+        let own = dir("own");
+        let langs: Vec<String> = ["ru".into(), "en_GB".into(), "de_DE".into()].to_vec();
+        let dirs = [own.0.clone(), sys.0.clone()];
+        assert_eq!(present(&dirs, &langs), ["en"]);
+        // Add… copies a pair in.
+        let from = dir("from");
+        put(&from.0, "ru_RU", b"SET UTF-8\n", "1\nписьмо\n".as_bytes());
+        assert_eq!(add_dictionary(&from.0.join("ru_RU.dic"), &own.0).unwrap(), "ru_RU");
+        assert_eq!(present(&dirs, &langs), ["ru", "en"]);
+        std::fs::remove_file(from.0.join("ru_RU.aff")).unwrap();
+        assert!(add_dictionary(&from.0.join("ru_RU.dic"), &own.0).is_err(), "no .aff beside it");
     }
 
     #[test]

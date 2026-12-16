@@ -59,9 +59,13 @@ impl Spelling {
                     }
                 });
                 #[cfg(not(windows))]
-                if let Some(speller) = speller {
-                    cx.update(|cx| Spelling::set(cx, Box::new(speller)));
-                }
+                cx.update(|cx| {
+                    if let Some(speller) = speller {
+                        Spelling::set(cx, Box::new(speller));
+                    }
+                    // Which languages have none (Linux: Preferences → Writing, the foot line).
+                    crate::dictionaries::refresh(cx);
+                });
             })
             .detach();
         }

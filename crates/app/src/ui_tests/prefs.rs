@@ -701,3 +701,51 @@ fn an_appimage_offers_to_join_the_desktop() {
     assert!(!ui.has_element("desktop-add"));
     offer::PRETEND.with(|p| *p.borrow_mut() = None);
 }
+
+/// Linux spelling (dsky-67pw.4): a page in a language with no dictionary says so once, Add… opens
+/// Preferences → Writing at the Dictionaries row, and a dictionary added there joins it.
+#[test]
+fn a_language_with_no_dictionary_is_told_once() {
+    use crate::dictionaries;
+    dictionaries::PRETEND.set(true);
+    let own = crate::files::support_dir().unwrap().join("Dictionaries");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("en_US.aff"), "SET UTF-8\n").unwrap();
+    std::fs::write(own.join("en_US.dic"), "1\nwriting\n").unwrap();
+    const RU: &str = "Мы сидели в комнате и говорили о том, что было с нами в этом году.\n";
+
+    let mut ui = Ui::open(DOC);
+    ui.with_app(dictionaries::refresh);
+    ui.draw();
+    assert!(!ui.has_element("dict-line-add"), "English has one");
+
+    let mut ui = Ui::open(RU);
+    ui.with_app(dictionaries::refresh);
+    ui.draw();
+    assert!(ui.has_element("dict-line-add"));
+    ui.click_id("dict-line-add");
+    assert_eq!(prefs(&ui).dictionaries_told, vec!["ru".to_string()]);
+    scroll_to(&mut ui, "dict-add");
+    assert!(ui.has_element("dict-en") && ui.has_element("dict-ru"), "the page's language joins the row");
+
+    let from = std::env::temp_dir().join(format!("dostoevsky-dict-{}", std::process::id()));
+    std::fs::create_dir_all(&from).unwrap();
+    std::fs::write(from.join("ru_RU.aff"), "SET UTF-8\n").unwrap();
+    std::fs::write(from.join("ru_RU.dic"), "1\nкомната\n").unwrap();
+    ui.with_app(|cx| dictionaries::added(&from.join("ru_RU.dic"), cx));
+    assert_eq!(ui.status().as_deref(), Some("Dictionary added"));
+    assert!(own.join("ru_RU.dic").is_file() && own.join("ru_RU.aff").is_file());
+    ui.with_app(|cx| dictionaries::added(&from.join("nothing.dic"), cx));
+    assert_eq!(ui.status().as_deref(), Some("Couldn't add that dictionary"));
+
+    // Not Now: with ru_RU gone again (a fresh prefs file here), the line is told away for good.
+    std::fs::remove_file(own.join("ru_RU.dic")).unwrap();
+    let mut ui = Ui::open(RU);
+    ui.with_app(dictionaries::refresh);
+    ui.draw();
+    ui.click_id("dict-line-not-now");
+    assert!(!ui.has_element("dict-line-add"));
+    assert_eq!(prefs(&ui).dictionaries_told, vec!["ru".to_string()]);
+    let _ = std::fs::remove_dir_all(&from);
+    dictionaries::PRETEND.set(false);
+}

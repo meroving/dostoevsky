@@ -102,6 +102,16 @@ fetch "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA256" "$WORK/tools/appimagetool"
 fetch "$RUNTIME_URL" "$RUNTIME_SHA256" "$WORK/tools/runtime"
 chmod 755 "$WORK/tools/appimagetool"
 
+# English spelling for systems with no Hunspell dictionary (dsky-67pw.4): LibreOffice's en_US
+# (SCOWL, permissive; its README is the notice). Other languages come from the system or Add….
+DICT_URL=https://raw.githubusercontent.com/LibreOffice/dictionaries/4fa94195b8136364dd40bf2b0366a0fe32058899/en
+mkdir -p "$WORK/dict" "$APPDIR/usr/share/dostoevsky/dictionaries"
+fetch "$DICT_URL/en_US.dic" f0b1a234bd178bdd01875b2a392a9647f888b8fe879f79c52aae62c2759b3647 "$WORK/dict/en_US.dic"
+fetch "$DICT_URL/en_US.aff" c7a8c4d08c29d237880844b1623099f59092602f189be38ce3912e457ff38bc1 "$WORK/dict/en_US.aff"
+fetch "$DICT_URL/README_en_US.txt" 168b4c01cb841f766a72f310b065c04d09cff46376c37a81d799593ce751c371 "$WORK/dict/README_en_US.txt"
+cp "$WORK/dict/en_US.dic" "$WORK/dict/en_US.aff" "$APPDIR/usr/share/dostoevsky/dictionaries/"
+cp "$WORK/dict/README_en_US.txt" "$APPDIR/usr/share/doc/dostoevsky/"
+
 rm -f "$APPIMAGE"
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" VERSION="$VERSION" \
   "$WORK/tools/appimagetool" --no-appstream --runtime-file "$WORK/tools/runtime" "$APPDIR" "$APPIMAGE"

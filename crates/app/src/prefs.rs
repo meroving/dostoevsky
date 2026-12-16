@@ -338,6 +338,8 @@ pub struct Prefs {
     pub last_seen_version: Option<String>,
     /// Linux: Not Now said to *Add Dostoevsky to your apps*; two and it stops asking (desktop_entry).
     pub linux_add_declined: u8,
+    /// Linux: languages the foot line has said have no spelling dictionary (dictionaries.rs).
+    pub dictionaries_told: Vec<String>,
     /// The old opt-in daily check's answer (1.0.x): a "no" keeps automatic updates off.
     pub check_updates: Option<bool>,
     /// Automatic updates in the .dmg and .msi builds (updates.rs); `None` follows `check_updates`.
@@ -484,6 +486,7 @@ impl Default for Prefs {
             language: None,
             welcome_shown: false,
             linux_add_declined: 0,
+            dictionaries_told: Vec::new(),
             last_seen_version: None,
             check_updates: None,
             auto_update: None,
@@ -559,6 +562,7 @@ impl Prefs {
             ai: AiPrefs { services: self.ai.services.clone(), allowed: self.ai.allowed.clone(), ..AiPrefs::default() },
             welcome_shown: self.welcome_shown,
             linux_add_declined: self.linux_add_declined,
+            dictionaries_told: self.dictionaries_told.clone(),
             last_seen_version: self.last_seen_version.clone(),
             ..Prefs::default()
         }
@@ -785,7 +789,7 @@ mod tests {
     #[test]
     fn reset_keeps_only_what_isnt_a_setting() {
         use crate::prefs::{Appearance, CaretShape};
-        const KEPT: &[&str] = &["language", "welcome_shown", "last_seen_version", "linux_add_declined"];
+        const KEPT: &[&str] = &["language", "welcome_shown", "last_seen_version", "linux_add_declined", "dictionaries_told"];
         const KEPT_AI: &[&str] = &["services", "allowed"];
         #[rustfmt::skip]
         const RESET: &[&str] = &["appearance", "theme", "editing_theme", "background_opacity", "font_family", "hand_font", "hand_headings", "font_size",

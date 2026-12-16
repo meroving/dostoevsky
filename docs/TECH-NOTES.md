@@ -354,12 +354,18 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   dictionaries knows it: one Hunspell dictionary per language the writer reads (the UI's, the
   locale's from `LANGUAGE` / `LC_ALL` / `LC_MESSAGES` / `LANG`, English), the nearest country
   first (`en_GB` when asked, else `de_DE`, `en_US`), from the app's `Dictionaries/` folder, then
-  `DICPATH` and the system's `hunspell` / `myspell` folders. `spellbook` (pure Rust) checks and
+  `DICPATH` and the system's `hunspell` / `myspell` folders, and last the AppImage's own English
+  (`usr/share/dostoevsky/dictionaries`, LibreOffice's `en_US`). `spellbook` (pure Rust) checks and
   guesses; a dictionary is read in the encoding its `.aff` names (`SET KOI8-R`), off the main
   thread. Guesses come from the dictionary whose `TRY` letters the word is written in. Words are
   UAX #29 words, a curly apostrophe read as a straight one; not words with digits, acronyms in
   capitals, nor web and mail addresses. Learn writes `Spelling/learned.txt`; Ignore lasts the
-  session. No dictionary found: nothing is underlined.
+  session. No dictionary found: nothing is underlined. On Linux (`dictionaries.rs`, dsky-67pw.4)
+  Preferences → Writing has a *Dictionaries* row: each language the app spells in or a document
+  needed, *none* where no dictionary was found, and *Add…*, which copies a `.dic` and the `.aff`
+  beside it into `Dictionaries/` and starts spelling again. The first time the page's language
+  (`prose::detect`) has none, the foot line says *No dictionary for Russian · Add… · Not Now*,
+  once per language ever (`Prefs::dictionaries_told`).
 - **Spelling on Windows** (`win_spell.rs`, dsky-fbso.17): Windows ships no Hunspell
   dictionaries, so its own checker spells (`ISpellCheckerFactory`, the one Word and Edge share):
   one `ISpellChecker` for each language the writer reads, picked as the dictionaries are, then

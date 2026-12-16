@@ -1920,6 +1920,9 @@ impl Render for Workspace {
         let update_line: Option<AnyElement> = None;
         // Linux: the offer to join the desktop, in the same place, after any update line.
         let update_line = update_line.or_else(|| (status.is_none() && !self.typing).then(|| crate::desktop_entry::offer::line(cx)).flatten());
+        // Linux: the page's language has no spelling dictionary (said once per language).
+        let update_line = update_line
+            .or_else(|| (status.is_none() && !self.typing).then(|| crate::dictionaries::line(self.page.read(cx).caret_lang(), cx.entity().downgrade(), cx)).flatten());
 
         let mut ctx = KeyContext::new_with_defaults();
         ctx.add("Workspace");

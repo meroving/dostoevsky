@@ -1420,6 +1420,15 @@ impl TextView {
     /// The text's language near the caret, read again only when the page has grown or shrunk
     /// by enough to change the answer; the UI's while there's too little text to tell.
     fn typing_lang(&self, caret: usize) -> prose::Lang {
+        self.detected_lang(caret).unwrap_or_else(crate::as_you_type::ui_lang)
+    }
+
+    /// The language of the text round the caret, if it can tell (dictionaries.rs asks too).
+    pub fn caret_lang(&self) -> Option<prose::Lang> {
+        self.detected_lang(self.caret())
+    }
+
+    fn detected_lang(&self, caret: usize) -> Option<prose::Lang> {
         let len = self.index.len();
         let fresh = |(at, lang): (usize, Option<prose::Lang>)| at.abs_diff(len) < if lang.is_some() { 2000 } else { 40 };
         let lang = match self.typing_lang.get().filter(|c| fresh(*c)) {
@@ -1431,7 +1440,7 @@ impl TextView {
                 lang
             }
         };
-        lang.unwrap_or_else(crate::as_you_type::ui_lang)
+        lang
     }
 
     fn delete_range(&mut self, r: Range<usize>, cx: &mut Context<Self>) {

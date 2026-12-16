@@ -14,6 +14,7 @@ mod clipboard;
 mod comments;
 mod context_menu;
 mod desktop_entry;
+mod dictionaries;
 mod count;
 mod cuts;
 mod cuts_panel;

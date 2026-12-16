@@ -46,8 +46,9 @@ Free and open source. Website: [dostoevsky.app](https://dostoevsky.app).
 - **Homebrew**: `brew install meroving/tap/dostoevsky`, and `brew upgrade` for new versions.
 - **Linux**: the AppImage from the same release, for x86_64 or aarch64 (ARM). One file that runs on
   any desktop from Ubuntu 22.04 (glibc 2.35) on, Wayland or X11: make it executable
-  (`chmod +x Dostoevsky-*.AppImage`) and open it. Spelling uses the system's Hunspell dictionaries
-  (`hunspell-en-us` and the like). From 1.3.1 it offers to add itself to your apps (moving the
+  (`chmod +x Dostoevsky-*.AppImage`) and open it. Spelling brings English and uses the system's Hunspell
+  dictionaries for other languages (`hunspell-ru` and the like), or ones you add in Preferences →
+  Writing. From 1.3.1 it offers to add itself to your apps (moving the
   file to `~/Applications`, writing its launcher entry, and opening `.md` if nothing else does), and
   it updates itself like the `.dmg`, replacing its own file, when that file is in a folder you can
   change.
