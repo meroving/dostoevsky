@@ -1,3 +1,5 @@
 - Quotes and dashes follow the language you write in, and capitals are fixed as you type: THe becomes The.
 - Fix mistakes works with no AI set up: each word the spell checker doesn't know gets its best guess.
 - [appstore] Moving from the download? Import Settings… in Preferences → General brings your themes and settings.
+- [linux] From now on the AppImage updates itself, and it offers to add itself to your apps.
+- [linux] English spelling is built in; Preferences → Writing adds dictionaries for other languages.

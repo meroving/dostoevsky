@@ -1,3 +1,5 @@
 - Aspas e travessões seguem o idioma em que você escreve, e as maiúsculas são corrigidas ao digitar: THe vira The.
 - Corrigir erros funciona sem IA: cada palavra que o corretor não conhece recebe o melhor palpite dele.
 - [appstore] Vem da versão baixada do site? Importar ajustes… em Preferências → Geral traz seus temas e ajustes.
+- [linux] A partir de agora o AppImage se atualiza sozinho e oferece se adicionar aos seus apps.
+- [linux] A ortografia em inglês vem incluída; Preferências → Escrita adiciona dicionários de outros idiomas.

@@ -21,6 +21,8 @@ pub enum Only {
     Mac,
     #[allow(dead_code)]
     Windows,
+    #[allow(dead_code)]
+    Linux,
     /// The App Store build only (dsky-gd55: its writers who came from the .dmg).
     #[allow(dead_code)]
     AppStore,
@@ -32,6 +34,7 @@ impl Only {
             Only::All => true,
             Only::Mac => cfg!(target_os = "macos"),
             Only::Windows => cfg!(target_os = "windows"),
+            Only::Linux => cfg!(target_os = "linux"),
             Only::AppStore => cfg!(target_os = "macos") && crate::bookmarks::sandboxed(),
         }
     }
@@ -94,7 +97,7 @@ macro_rules! note {
 /// Oldest first.
 pub static NOTES: &[Note] = &[note!("1.2.0"), note!("1.3.0"), note!("1.3.1")];
 
-/// `- ` starts a line, `[mac]` or `[windows]` after it keeps the line to that system and
+/// `- ` starts a line, `[mac]`, `[windows]` or `[linux]` after it keeps the line to that system and
 /// `[appstore]` to the App Store build; anything else in the file is ignored.
 fn parse(src: &str) -> Vec<(Only, String)> {
     src.lines()
@@ -104,6 +107,8 @@ fn parse(src: &str) -> Vec<(Only, String)> {
                 (Only::Mac, rest.trim().to_string())
             } else if let Some(rest) = l.strip_prefix("[windows] ") {
                 (Only::Windows, rest.trim().to_string())
+            } else if let Some(rest) = l.strip_prefix("[linux] ") {
+                (Only::Linux, rest.trim().to_string())
             } else if let Some(rest) = l.strip_prefix("[appstore] ") {
                 (Only::AppStore, rest.trim().to_string())
             } else {
@@ -276,8 +281,8 @@ mod tests {
 
     #[test]
     fn the_file_format() {
-        let src = "<!-- a comment -->\n- [mac] Keys.\n- [windows] Explorer.\n- Both.  \n-not a line\n- \n\nNotes.\n- [appstore] Import.\n";
-        assert_eq!(parse(src), [(Only::Mac, "Keys.".into()), (Only::Windows, "Explorer.".into()), (Only::All, "Both.".into()), (Only::AppStore, "Import.".into())]);
+        let src = "<!-- a comment -->\n- [mac] Keys.\n- [windows] Explorer.\n- Both.  \n-not a line\n- \n\nNotes.\n- [appstore] Import.\n- [linux] Files.\n";
+        assert_eq!(parse(src), [(Only::Mac, "Keys.".into()), (Only::Windows, "Explorer.".into()), (Only::All, "Both.".into()), (Only::AppStore, "Import.".into()), (Only::Linux, "Files.".into())]);
     }
 
     /// Two to five lines, short enough for the card, the same lines for the same systems in every

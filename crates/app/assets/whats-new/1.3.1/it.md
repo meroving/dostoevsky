@@ -1,3 +1,5 @@
 - Virgolette e trattini seguono la lingua in cui scrivi, e le maiuscole si correggono mentre scrivi: THe diventa The.
 - Correggi gli errori funziona senza IA: ogni parola che il correttore non conosce riceve il suo suggerimento migliore.
 - [appstore] Arrivi dalla versione scaricata? Importa impostazioni… in Impostazioni → Generali porta con sé temi e impostazioni.
+- [linux] Da ora l’AppImage si aggiorna da sola e propone di aggiungersi alle tue app.
+- [linux] Il controllo ortografico inglese è incluso; Impostazioni → Scrittura aggiunge dizionari per le altre lingue.

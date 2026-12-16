@@ -1,3 +1,5 @@
 - Las comillas y las rayas siguen el idioma en que escribes, y las mayúsculas se corrigen al teclear: THe pasa a ser The.
 - Corregir errores funciona sin IA: cada palabra que el corrector no conoce recibe su mejor sugerencia.
 - [appstore] ¿Vienes de la versión descargada? Importar ajustes… en Preferencias → General trae tus temas y ajustes.
+- [linux] A partir de ahora la AppImage se actualiza sola y ofrece añadirse a tus aplicaciones.
+- [linux] La ortografía en inglés viene incluida; Preferencias → Escritura añade diccionarios de otros idiomas.
