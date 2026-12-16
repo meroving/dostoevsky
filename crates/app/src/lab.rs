@@ -476,15 +476,83 @@ impl AiState {
     pub(crate) fn rows(self) -> Vec<usize> {
         match self {
             AiState::Ready | AiState::NoModel => (0..MENU_ROWS).collect(),
-            AiState::Off => vec![1, 2],
+            AiState::Off => (0..Pass::ALL.len()).collect(),
         }
     }
 
+    /// With no model the passes still run on what the Mac knows; Trim and Translate need one.
     pub(crate) fn runs(self, row: usize) -> bool {
-        self == AiState::Ready || matches!(Pass::ALL.get(row), Some(Pass::HardToRead | Pass::Tone))
+        self == AiState::Ready || row < Pass::ALL.len()
     }
 }
 
+
+/// Fix mistakes with no model (dsky-55uo.2): each word the spell checker doesn't know, with its
+/// first guess as the fix, in the sentences given. Code, addresses and names are left alone: a
+/// capitalised word the text uses three times or more is taken for a name.
+pub(crate) fn spelling_fixes(
+    text: &str,
+    sentences: &[ai::segment::Sentence],
+    misspelled: impl Fn(&str) -> Vec<Range<usize>>,
+    guesses: impl Fn(&str) -> Vec<String>,
+) -> Vec<ai::lab::Mark> {
+    let chars: Vec<char> = text.chars().collect();
+    // Fenced blocks, fence lines included, as display-char ranges.
+    let mut fenced: Vec<Range<usize>> = Vec::new();
+    let (mut at, mut open) = (0usize, None);
+    for line in text.split('\n') {
+        let n = line.chars().count();
+        let t = line.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            match open.take() {
+                Some(start) => fenced.push(start..at + n),
+                None => open = Some(at),
+            }
+        }
+        at += n + 1;
+    }
+    if let Some(start) = open {
+        fenced.push(start..chars.len());
+    }
+    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut count_of = |word: &str| -> usize {
+        if counts.is_empty() {
+            for w in text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’')).filter(|w| !w.is_empty()) {
+                *counts.entry(w.to_string()).or_default() += 1;
+            }
+        }
+        counts.get(word).copied().unwrap_or(0)
+    };
+    let mut out = Vec::new();
+    for s in sentences {
+        let end = s.range.end.min(chars.len());
+        let start = s.range.start.min(end);
+        let body: String = chars[start..end].iter().collect();
+        for r in misspelled(&body) {
+            let range = start + r.start..start + r.end;
+            if fenced.iter().any(|f| f.start <= range.start && range.start < f.end) {
+                continue;
+            }
+            let line_start = chars[..range.start].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
+            let before: String = chars[line_start..range.start].iter().collect();
+            let word: String = chars[range.clone()].iter().collect();
+            if prose::in_code(&before) || prose::in_address(&format!("{before}{word}")) {
+                continue;
+            }
+            if word.chars().next().is_some_and(char::is_uppercase) && count_of(&word) >= 3 {
+                continue;
+            }
+            let Some(guess) = guesses(&word).into_iter().find(|g| !g.trim().is_empty() && *g != word) else { continue };
+            // The guess wears the word's capital.
+            let fix = match (word.chars().next(), guess.chars().next()) {
+                (Some(w), Some(g)) if w.is_uppercase() && g.is_lowercase() => g.to_uppercase().chain(guess.chars().skip(1)).collect(),
+                _ => guess,
+            };
+            out.push(ai::lab::Mark { range, note: String::new(), fix: Some(fix), found: Default::default() });
+        }
+    }
+    out
+}
 
 /// Where `quote` is now, nearest to `old`.
 /// The text either side of `range`, as far as an idea could repeat it.
@@ -745,7 +813,10 @@ impl Workspace {
         let (ep, m) = match deep {
             Some(Ok(x)) => x,
             Some(Err(e)) => return self.lab_failed(e, ServiceKind::OpenRouter, cx),
-            None if pass == Pass::Mistakes => return,
+            None if pass == Pass::Mistakes => {
+                let marks = spelling_fixes(&text, &sentences, |t| crate::spell::Spelling::misspelled(cx, t), |w| crate::spell::Spelling::guesses(cx, w));
+                return self.apply_mistakes(marks, &text, cx);
+            }
             None => return self.local_pass(pass, &text, &sentences, cx),
         };
         if !self.ai_allowed(ep.kind, cx, move |this, cx| this.run_pass(pass, cx)) {

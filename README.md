@@ -248,9 +248,11 @@ the next.
 ![Five AI ideas for "suggestion", marked with the robot glyph, below the writer's own versions](docs/screens/ai-ideas.png)
 
 **Review (⌥⌘L, or the Review tab of the left panel, in editing).** Three passes, Trim and
-Translate, each saying what it does. Choose one and press its Run; ↑↓ and ↩, or 1–5, from the keyboard. Hard to read
-and Word choice work without a model too: they mark what the app finds on its own (long and
-passive sentences, echoes), and Fix mistakes, Trim and Translate wait until you set one up.
+Translate, each saying what it does. Choose one and press its Run; ↑↓ and ↩, or 1–5, from the keyboard. The three
+passes work without a model too, on what the app finds on its own: Fix mistakes takes the spell
+checker's first guess for each word it doesn't know (not in code or addresses, and not a
+capitalised name the text uses three times), Hard to read marks long and passive sentences, Word
+choice echoes. Trim and Translate wait until you set one up.
 
 ![The Review tab: Fix mistakes, Hard to read, Word choice, Trim and Translate](docs/screens/ai-menu.png)
 

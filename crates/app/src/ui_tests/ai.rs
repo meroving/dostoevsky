@@ -1122,14 +1122,15 @@ fn review_without_a_model() {
     ui.keys("alt-cmd-l");
     assert!(ui.read(|ws, cx| ws.model.read(cx).layer), "editing");
     assert!(ui.has_element("review"), "the tab");
-    assert_eq!(ui.read(|ws, _| ws.lab.at), 1, "the first row that runs is chosen");
+    assert_eq!(ui.read(|ws, _| ws.lab.at), 0, "Fix mistakes runs on the spell checker");
     assert!(ui.has_element("lab-ai-settings"));
-    ui.click_id(("lab-pass", ai::lab::Pass::Mistakes as usize));
-    assert_eq!(ui.read(|ws, _| ws.lab.at), 1, "a faded row can't be chosen");
+    ui.click_id(("lab-pass", ai::lab::Pass::Tone as usize));
+    ui.click_id("lab-trim-row");
+    assert_eq!(ui.read(|ws, _| ws.lab.at), 2, "a faded row can't be chosen");
     ui.keys("down");
-    assert_eq!(ui.read(|ws, _| ws.lab.at), 2, "↓ goes to Word choice");
+    assert_eq!(ui.read(|ws, _| ws.lab.at), 0, "↓ goes round, skipping Trim and Translate");
     ui.keys("down");
-    assert_eq!(ui.read(|ws, _| ws.lab.at), 1, "and round, skipping Trim and Fix mistakes");
+    assert_eq!(ui.read(|ws, _| ws.lab.at), 1, "to Hard to read");
     ui.keys("2");
     assert_eq!(marks(&ui), std::slice::from_ref(&long), "the long sentence, found on the Mac");
     assert!(!lab_running(&ui), "nothing asked");
@@ -1314,9 +1315,9 @@ fn the_ai_switch_turns_ai_off() {
     open_review(&mut ui);
     assert!(ui.has_element("review-passes"));
     assert!(ui.has_element(("lab-pass", ai::lab::Pass::HardToRead as usize)) && ui.has_element(("lab-pass", ai::lab::Pass::Tone as usize)));
-    assert!(!ui.has_element(("lab-pass", ai::lab::Pass::Mistakes as usize)) && !ui.has_element("lab-trim-row"), "only what runs on the Mac");
+    assert!(ui.has_element(("lab-pass", ai::lab::Pass::Mistakes as usize)) && !ui.has_element("lab-trim-row"), "only what runs on the Mac");
     assert!(!ui.has_element("lab-ai-settings"), "nothing about AI");
-    ui.keys("1");
+    ui.keys("2");
     assert_eq!(marks(&ui).len(), 1, "Hard to read's long sentence, with no model");
     assert!(!ui.has_element("row-suggest") && !ui.has_element("row-suggest-off"), "no Suggest with AI off");
     ui.keys("escape");
@@ -1608,6 +1609,29 @@ fn translate_picks_any_language_from_the_list() {
     ui.keys("escape");
     assert!(!ui.has_element("lab-lang-menu"));
     assert!(ui.read(|ws, _| ws.lab.open), "the tab stays");
+}
+
+/// dsky-55uo.2: with no model Fix mistakes takes the spell checker's guesses, as word groups.
+#[test]
+fn fix_mistakes_without_a_model() {
+    let doc = "Thw cat sat. Mirra met Mirra and Mirra. Zorb came once.\n\nSee `thw` and www.thw.com and thw.\n\n```\nthw\n```\n";
+    let mut ui = Ui::open(doc);
+    ui.use_dictionary("the cat sat met and came once see com www zorn");
+    assert_eq!(ui.read(|_, cx| crate::lab::AiState::of(cx)), crate::lab::AiState::NoModel);
+    ui.keys("alt-cmd-l");
+    ui.keys("1");
+    assert!(!lab_running(&ui), "nothing asked");
+    assert_eq!(
+        ui.text(),
+        "The cat sat. Mirra met Mirra and Mirra. Zorn came once.\n\nSee `thw` and www.thw.com and the.\n\n```\nthw\n```\n",
+        "the guess wears the word's capital; a name used three times, code and an address are left alone"
+    );
+    let groups = ui.groups();
+    assert_eq!(groups.len(), 3, "one word group each");
+    assert_eq!(ui.variants(groups[0].id), ["Thw", "The"], "the typo stays as the original");
+    assert!(ui.read(|ws, _| ws.lab.made.as_ref().is_some_and(|m| m.fixed == 3)), "the rows to settle on");
+    ui.keys("cmd-z");
+    assert_eq!(ui.text(), doc, "one undo step");
 }
 
 /// dsky-vvw.16: the selection bar's AI button, with a model only, and its menu.

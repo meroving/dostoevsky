@@ -313,6 +313,7 @@ impl Workspace {
                 (AiState::Off, Pass::HardToRead) if passive => tr!("Long or passive sentences").into(),
                 (AiState::Off, Pass::HardToRead) => tr!("Long sentences").into(),
                 (AiState::Off, Pass::Tone) => tr!("Words that echo").into(),
+                (AiState::Off, Pass::Mistakes) => tr!("Misspelled words").into(),
                 _ => p.menu_hint().into(),
             };
             match ease {
@@ -327,6 +328,7 @@ impl Workspace {
                 (_, Some(Pass::HardToRead)) if passive => Some(tr!("long and passive only")),
                 (_, Some(Pass::HardToRead)) => Some(tr!("long ones only")),
                 (_, Some(Pass::Tone)) => Some(tr!("echoes only")),
+                (_, Some(Pass::Mistakes)) => Some(tr!("spelling only")),
                 _ => Some(tr!("needs AI")),
             }
         };
