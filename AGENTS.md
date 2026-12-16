@@ -30,6 +30,7 @@ scripts/e2e_update_linux.sh                  # the same for the AppImage, in a L
 scripts/check_private_api.sh target/release/dostoevsky   # no private Apple API in the binary (vendor/gpui-pre-macos)
 cargo test -p gpui-pre-windows right_to_left # Windows: Hebrew and Arabic not mirrored (vendor/gpui-pre-windows, PATCHES.md)
 cargo test -p gpui-pre-windows us_keys       # Windows: shortcuts in non-Latin keyboard layouts (vendor/gpui-pre-windows, PATCHES.md)
+cargo test -p gpui-pre-linux handed_token    # Linux: a later launch's activation token brings the window forward (vendor/gpui-pre-linux, PATCHES.md)
 DOSTOEVSKY_PERF=1 cargo run --release -p dostoevsky big.md                 # per-keystroke timings
 scripts/bundle.sh                            # universal Dostoevsky.app + .dmg (see docs/RELEASE.md)
 scripts/appimage.sh                          # Linux: target/bundle/Dostoevsky-X.Y.Z-<x86_64|aarch64>.AppImage, for the machine it runs on (CI builds both)

@@ -334,7 +334,13 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   window, once in front, took that Alt for its menu bar's, which showed its keys and swallowed the
   next one. Without the right (a launch from a background process) Windows flashes the taskbar
   button instead. A killed app's pipe goes with its
-  handles. Linux passes no activation token, so a Wayland compositor may only mark the window.
+  handles. On Linux the launch sends the token its launcher gave it (`XDG_ACTIVATION_TOKEN`, else
+  `DESKTOP_STARTUP_ID`; message version 2, version 1 still read) and the window comes forward with
+  it (dsky-67pw.3): GPUI's own `activate()` asks the compositor for a token of its own, which GNOME
+  refuses to an app that isn't in front and only says "Dostoevsky is ready". A patched
+  `gpui-pre-linux` (`vendor/gpui-pre-linux`, PATCHES.md) takes the token for the next `activate()`:
+  `xdg_activation_v1.activate` on Wayland, the startup ID's `_TIME` as `_NET_ACTIVE_WINDOW`'s
+  timestamp on X11.
 - **The AppImage joins the desktop** (`desktop_entry.rs`, dsky-fbso.27, mockup linux-desktop): a
   downloaded AppImage runs, but with no desktop entry the launcher doesn't list it, Files can't open
   `.md` with it and the dock shows a gear (it can't match the window's app id). 10 s after a launch

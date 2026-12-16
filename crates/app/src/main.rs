@@ -405,9 +405,24 @@ pub fn note_front_window(window: AnyWindowHandle, cx: &mut App) {
 }
 
 /// Another launch's paths (dsky-fbso.20), opened as the command line's are; with none the app
-/// comes forward, with a window if none is open.
+/// comes forward, with a window if none is open. On Linux the window comes forward with the
+/// launch's activation token (dsky-67pw.3): the compositor refuses the app's own.
 #[cfg(not(target_os = "macos"))]
-fn open_handed(paths: &[PathBuf], cx: &mut App) {
+fn open_handed(paths: &[PathBuf], token: Option<String>, cx: &mut App) {
+    #[cfg(target_os = "linux")]
+    if let Some(token) = token {
+        gpui_linux::hand_activation_token(token);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = token;
+    open_handed_paths(paths, cx);
+    // Used by the first window that came forward, or by none: not left for a later one.
+    #[cfg(target_os = "linux")]
+    gpui_linux::hand_activation_token(String::new());
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_handed_paths(paths: &[PathBuf], cx: &mut App) {
     for p in paths {
         open_launch_path(p.clone(), cx);
     }
@@ -766,9 +781,9 @@ fn main() {
         #[cfg(not(target_os = "macos"))]
         if let Some(rx) = handed {
             cx.spawn(async move |cx| {
-                while let Ok(h) = rx.recv().await {
+                while let Ok(mut h) = rx.recv().await {
                     if h.take() {
-                        cx.update(|cx| open_handed(&h.paths, cx));
+                        cx.update(|cx| open_handed(&h.paths, h.token.take(), cx));
                         h.done();
                     }
                 }

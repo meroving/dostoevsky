@@ -68,6 +68,9 @@ jobs:
       - name: Spelling with the system's Hunspell dictionaries
         run: cargo test --locked -p dostoevsky -- --ignored hunspell::tests::system_dictionaries
 
+      - name: A later launch's activation token in the patched Linux platform (vendor/gpui-pre-linux)
+        run: cargo test --locked -p gpui-pre-linux handed_token
+
   windows:
     # The app on Windows (dsky-fbso.12): clippy and every test, as on Linux; a test that needs
     # what Windows lacks so far is ignored there, naming its bead.

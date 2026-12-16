@@ -16,8 +16,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 /// A message: the magic and version, when the launch stops waiting (ms since 1970, u64 LE), a
-/// count, then each path's length and bytes (u32 LE).
-const MAGIC: &[u8; 5] = b"DSKY\x01";
+/// count, then each path's length and bytes (u32 LE); since version 2 then the launch's
+/// activation token's length and UTF-8 bytes (0: none). Version 1, an older launch's, is read too.
+const MAGIC: &[u8; 5] = b"DSKY\x02";
+const MAX_TOKEN_BYTES: u32 = 4096;
 const MAX_PATHS: u32 = 4096;
 const MAX_PATH_BYTES: u32 = 1 << 16;
 /// The running app's reply once it has taken the paths.
@@ -31,6 +33,18 @@ pub struct Message {
     /// mustn't open them too).
     pub deadline_ms: u64,
     pub paths: Vec<PathBuf>,
+    /// What lets the app's window come forward on Linux: the token the launcher gave this launch
+    /// (`XDG_ACTIVATION_TOKEN` on Wayland, `DESKTOP_STARTUP_ID` on X11), which a compositor
+    /// honours where the app's own request would only mark the window (dsky-67pw.3).
+    pub token: Option<String>,
+}
+
+/// This launch's activation token, for the app it hands its paths to.
+fn launch_token() -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"].iter().filter_map(|v| std::env::var(v).ok()).find(|t| !t.is_empty())
 }
 
 fn now_ms() -> u64 {
@@ -53,6 +67,9 @@ pub fn encode(m: &Message) -> Vec<u8> {
         out.extend_from_slice(&(b.len() as u32).to_le_bytes());
         out.extend_from_slice(&b);
     }
+    let token = m.token.as_deref().unwrap_or("").as_bytes();
+    out.extend_from_slice(&(token.len() as u32).to_le_bytes());
+    out.extend_from_slice(token);
     out
 }
 
@@ -60,7 +77,7 @@ pub fn decode(r: &mut impl Read) -> io::Result<Message> {
     let bad = |what: &str| io::Error::new(io::ErrorKind::InvalidData, what.to_string());
     let mut magic = [0; 5];
     r.read_exact(&mut magic)?;
-    if &magic != MAGIC {
+    if magic[..4] != MAGIC[..4] || !(1..=MAGIC[4]).contains(&magic[4]) {
         return Err(bad("not a Dostoevsky message"));
     }
     let mut deadline = [0; 8];
@@ -79,7 +96,17 @@ pub fn decode(r: &mut impl Read) -> io::Result<Message> {
         r.read_exact(&mut b)?;
         paths.push(path_from_bytes(b).ok_or_else(|| bad("malformed path"))?);
     }
-    Ok(Message { deadline_ms: u64::from_le_bytes(deadline), paths })
+    let mut token = None;
+    if magic[4] >= 2 {
+        let len = read_u32(r)?;
+        if len > MAX_TOKEN_BYTES {
+            return Err(bad("token too long"));
+        }
+        let mut b = vec![0; len as usize];
+        r.read_exact(&mut b)?;
+        token = Some(String::from_utf8(b).map_err(|_| bad("malformed token"))?).filter(|t| !t.is_empty());
+    }
+    Ok(Message { deadline_ms: u64::from_le_bytes(deadline), paths, token })
 }
 
 fn read_u32(r: &mut impl Read) -> io::Result<u32> {
@@ -158,7 +185,7 @@ pub fn claim(paths: &[PathBuf]) -> Claim {
 }
 
 fn claim_at(key: &str, paths: &[PathBuf]) -> Claim {
-    let message = encode(&Message { deadline_ms: now_ms() + WAIT.as_millis() as u64, paths: paths.to_vec() });
+    let message = encode(&Message { deadline_ms: now_ms() + WAIT.as_millis() as u64, paths: paths.to_vec(), token: launch_token() });
     // Two launches at once: the one that loses the race to listen talks to the other.
     for _ in 0..20 {
         match sys::connect_or_listen(key) {
@@ -202,6 +229,8 @@ fn send(mut stream: sys::Stream, message: Vec<u8>) -> io::Result<()> {
 /// Paths from another launch, for the app to open once and say so.
 pub struct Handed {
     pub paths: Vec<PathBuf>,
+    /// The launch's activation token, for the window that comes forward.
+    pub token: Option<String>,
     deadline_ms: u64,
     state: Arc<AtomicU8>,
     done: std::sync::mpsc::Sender<()>,
@@ -251,7 +280,7 @@ fn answer(mut stream: sys::Stream, tx: smol::channel::Sender<Handed>) {
     }
     let state = Arc::new(AtomicU8::new(PENDING));
     let (done, finished) = std::sync::mpsc::channel();
-    if tx.try_send(Handed { paths: m.paths, deadline_ms: m.deadline_ms, state: state.clone(), done }).is_err() {
+    if tx.try_send(Handed { paths: m.paths, token: m.token, deadline_ms: m.deadline_ms, state: state.clone(), done }).is_err() {
         return;
     }
     if finished.recv_timeout(left).is_err() {
@@ -448,7 +477,7 @@ mod tests {
 
     /// Through the wire and back: the paths.
     fn round_trip(paths: &[PathBuf]) -> Vec<PathBuf> {
-        let m = Message { deadline_ms: 1_764_000_000_123, paths: paths.to_vec() };
+        let m = Message { deadline_ms: 1_764_000_000_123, paths: paths.to_vec(), token: None };
         let back = decode(&mut Cursor::new(encode(&m))).unwrap();
         assert_eq!(back.deadline_ms, m.deadline_ms);
         back.paths
@@ -473,6 +502,19 @@ mod tests {
         assert_eq!(round_trip(&[]), Vec::<PathBuf>::new());
     }
 
+    #[test]
+    fn the_launch_token_comes_through() {
+        let m = Message { deadline_ms: 7, paths: vec![PathBuf::from("/a.md")], token: Some("nautilus-1_TIME42".into()) };
+        assert_eq!(decode(&mut Cursor::new(encode(&m))).unwrap(), m);
+        let none = Message { token: None, ..m };
+        assert_eq!(decode(&mut Cursor::new(encode(&none))).unwrap(), none);
+        // An older launch's version 1: no token after the paths.
+        let mut old = encode(&none);
+        old.truncate(old.len() - 4);
+        old[4] = 1;
+        assert_eq!(decode(&mut Cursor::new(old)).unwrap(), none);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_path_that_isnt_utf8_comes_through() {
@@ -492,7 +534,7 @@ mod tests {
 
     #[test]
     fn a_broken_message_is_refused() {
-        let good = encode(&Message { deadline_ms: 0, paths: vec![PathBuf::from("/a/b.md")] });
+        let good = encode(&Message { deadline_ms: 0, paths: vec![PathBuf::from("/a/b.md")], token: Some("t".into()) });
         for cut in 0..good.len() {
             assert!(decode(&mut Cursor::new(&good[..cut])).is_err(), "cut at {cut}");
         }
@@ -500,7 +542,7 @@ mod tests {
         other[0] = b'X';
         assert!(decode(&mut Cursor::new(other)).is_err());
         let mut newer = good.clone();
-        newer[4] = 2;
+        newer[4] = 3;
         assert!(decode(&mut Cursor::new(newer)).is_err());
         // A count or a length too big to be real isn't allocated for.
         let mut many = head();
@@ -611,7 +653,7 @@ mod tests {
         let Claim::Owner(listener) = claim_at(&k, &[]) else { panic!("the first launch should listen") };
         let rx = serve(listener);
         let Ok(sys::Reached::Running(mut s)) = sys::connect_or_listen(&k) else { panic!("the app should be there") };
-        s.write_all(&encode(&Message { deadline_ms: now_ms() - 1, paths: vec![PathBuf::from("/late.md")] })).unwrap();
+        s.write_all(&encode(&Message { deadline_ms: now_ms() - 1, paths: vec![PathBuf::from("/late.md")], token: None })).unwrap();
         let mut reply = Vec::new();
         let _ = s.read_to_end(&mut reply);
         assert!(reply.is_empty());
