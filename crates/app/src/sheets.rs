@@ -872,7 +872,8 @@ impl Workspace {
                 )
                 .into_any_element(),
                 heading(tr!("AS YOU TYPE")),
-                row_noted(tr!("Smart quotes and dashes"), Some(tr!("“ ” and —")), self.own_note(&["smart_punctuation"], cx), toggle("smart", p.smart_punctuation, |p, v| p.smart_punctuation = v)).into_any_element(),
+                row_noted(tr!("Smart punctuation"), Some(tr!("“ ” — … →")), self.own_note(&["smart_punctuation"], cx), toggle("smart", p.smart_punctuation, |p, v| p.smart_punctuation = v)).into_any_element(),
+                row_noted(tr!("Fix capitals"), None, self.own_note(&["fix_capitals"], cx), toggle("capitals", p.fix_capitals, |p, v| p.fix_capitals = v)).into_any_element(),
                 row_noted(
                     tr!("Check spelling"),
                     None,

@@ -379,6 +379,22 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   other languages (`l10n::set_for_thread`, so parallel tests stay English). The flow baselines
   and screenshot scripts pin English (`DOSTOEVSKY_LANG=en`); `DOSTOEVSKY_LANG=ru
   scripts/run_flows.sh` shows a language (its text expectations then fail, by design).
+- **As you type** (`as_you_type.rs` over `prose::typing`; ED-7, dsky-kabo, dsky-55uo.4,
+  dsky-9yxn; mockup `internal/mockups/as-you-type.html`): the typed key lands first, then each fix
+  is applied after it as an undo step of its own (`break_undo_group` either side), rightmost first,
+  so ⌘Z takes back only the fix and the caret goes back where it was; the spot is then left alone
+  (`declined_fix`) until the caret moves on. Two switches, both a project can have of its own:
+  *Smart punctuation* (quotes, `--` → —, `...` → …, `->` / `<-` → → / ←, the dialogue dash) and
+  *Fix capitals* (THe → The but not CDs or OK, English's lone *i* and its contractions, a sentence's
+  first letter after . ? ! or a paragraph's markers, not after an abbreviation, a number's stop, an
+  ellipsis or a ? or ! inside a closing quote). Quotes and the dash follow the **text's** language
+  (`prose::detect` on 16k characters round the caret, read again when the page's length moves by
+  2,000, or by 40 while it can't tell yet), else the UI's: “ ” ‘ ’ in English and Portuguese, „ “ ‚ ‘
+  in German, « » with „ “ inside in Russian, « » with “ ” inside in French (padded with U+00A0),
+  Spanish and Italian. A typed `- ` turns into the dialogue dash at the first letter in Russian,
+  French, Italian and Portuguese (`— `, a no-break space) and Spanish (`—`, touching), unless the
+  paragraph above is a list item. Nothing happens in fields, notes, IME composition, `` `code` ``,
+  fenced blocks, web or e-mail addresses; text already there is never changed.
 
 ## 13. Export (dsky-6kw, mockup export)
 
@@ -590,11 +606,11 @@ Full reference, file format and VS Code mapping: [THEMES.md](THEMES.md).
 - **A project's own page** (dsky-w8tl): `.dostoevsky` lines named as `prefs.json` names the fields
   (`font_family`, `hand_headings`, `font_size`, `column_chars`, `line_spacing`, `alignment`,
   `hyphenation`, `paragraphs`, `zen_writing`, `typewriter`, `private_mode`, `smart_punctuation`,
-  `spell_check`), held as `prefs::PageOwn` (`LookLines::page`: `None` keeps the file's, `Some`
+  `fix_capitals`, `spell_check`), held as `prefs::PageOwn` (`LookLines::page`: `None` keeps the file's, `Some`
   replaces them all; `ProjectMemory::page` for a plain folder; a value this version can't read is
   left out). `ProjectWindow::page` reaches the page as `TextView::own` (`Workspace::publish_project`),
   and `TextView::prefs` / `Workspace::page_prefs` lay it over General (`PageOwn::on`) for layout,
-  Zen, Private mode, typewriter, smart quotes, spelling and Export's Page style; every other setting
+  Zen, Private mode, typewriter, smart punctuation, capitals, spelling and Export's Page style; every other setting
   stays General's. In Preferences the project has a group of its own under the sidebar's divider
   (dsky-xgvl): its name heads it as a caption, not an entry, over an indented General (its own page,
   `PrefSection::Project`: type, notes, date, and WINDOW's Appearance and Theme), Page and Writing

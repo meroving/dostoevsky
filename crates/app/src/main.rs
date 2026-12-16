@@ -6,6 +6,7 @@
 mod about;
 mod access;
 mod actions;
+mod as_you_type;
 mod ai_prefs;
 mod assist;
 mod bookmarks;

@@ -296,6 +296,8 @@ pub struct Prefs {
     pub hyphenation: bool,
     pub paragraphs: ParagraphLook,
     pub smart_punctuation: bool,
+    /// Fix two capitals, a lone English i and a sentence's first letter as you type (dsky-9yxn).
+    pub fix_capitals: bool,
     /// A ⇧ tapped alone grows the selection.
     pub tap_shift: bool,
     pub spell_check: SpellCheck,
@@ -448,6 +450,7 @@ impl Default for Prefs {
             hyphenation: false,
             paragraphs: ParagraphLook::Spaced,
             smart_punctuation: true,
+            fix_capitals: true,
             tap_shift: false,
             spell_check: SpellCheck::Always,
             caret: CaretShape::Bar,
@@ -590,7 +593,7 @@ impl Prefs {
 /// Calls `$m!` with every setting a project can have of its own (dsky-w8tl), in Preferences' order.
 macro_rules! own_fields {
     ($m:ident) => {
-        $m!(font_family, hand_headings, font_size, column_chars, line_spacing, alignment, hyphenation, paragraphs, zen_writing, typewriter, private_mode, smart_punctuation, spell_check)
+        $m!(font_family, hand_headings, font_size, column_chars, line_spacing, alignment, hyphenation, paragraphs, zen_writing, typewriter, private_mode, smart_punctuation, fix_capitals, spell_check)
     };
 }
 
@@ -624,12 +627,14 @@ pub struct PageOwn {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smart_punctuation: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix_capitals: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub spell_check: Option<SpellCheck>,
 }
 
 impl PageOwn {
     /// The settings Preferences shows under a project's Writing; the rest are its Page (dsky-xgvl).
-    pub const WRITING: [&'static str; 5] = ["zen_writing", "typewriter", "private_mode", "smart_punctuation", "spell_check"];
+    pub const WRITING: [&'static str; 6] = ["zen_writing", "typewriter", "private_mode", "smart_punctuation", "fix_capitals", "spell_check"];
 
     pub fn is_empty(&self) -> bool {
         *self == PageOwn::default()
@@ -732,6 +737,7 @@ impl PageOwn {
             "typewriter" => self.typewriter = flag(),
             "private_mode" => self.private_mode = flag(),
             "smart_punctuation" => self.smart_punctuation = flag(),
+            "fix_capitals" => self.fix_capitals = flag(),
             "spell_check" => self.spell_check = serde_json::from_value(named(v)).ok().filter(|_| matches!(v, "always" | "editing" | "off")),
             _ => return false,
         }
@@ -775,7 +781,7 @@ mod tests {
         const KEPT_AI: &[&str] = &["services", "allowed"];
         #[rustfmt::skip]
         const RESET: &[&str] = &["appearance", "theme", "editing_theme", "background_opacity", "font_family", "hand_font", "hand_headings", "font_size",
-            "column_chars", "line_spacing", "alignment", "hyphenation", "paragraphs", "smart_punctuation", "tap_shift", "spell_check",
+            "column_chars", "line_spacing", "alignment", "hyphenation", "paragraphs", "smart_punctuation", "fix_capitals", "tap_shift", "spell_check",
             "caret", "caret_blink", "zen_writing", "zen_focus", "zen_fade", "typewriter", "private_mode", "hidden_look", "stays_visible",
             "sounds", "volume", "hover_label", "selection_buttons", "wheel", "remember_pairings", "ghost_opacity", "cut_look",
             "comment_look", "counter_shows", "effects", "autosave", "backups", "default_folder", "sidebar_width", "overflow_width", "ai",
@@ -900,7 +906,7 @@ mod tests {
         own.clear(true);
         assert!(own.is_empty());
         // WRITING names real fields.
-        let writing = PageOwn { zen_writing: Some(true), typewriter: Some(true), private_mode: Some(true), smart_punctuation: Some(true), spell_check: Some(SpellCheck::Off), ..PageOwn::default() };
+        let writing = PageOwn { zen_writing: Some(true), typewriter: Some(true), private_mode: Some(true), smart_punctuation: Some(true), fix_capitals: Some(true), spell_check: Some(SpellCheck::Off), ..PageOwn::default() };
         assert_eq!(writing.names(), PageOwn::WRITING);
     }
 }

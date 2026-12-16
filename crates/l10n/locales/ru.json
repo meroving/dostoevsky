@@ -589,7 +589,8 @@
   "Shrink Selection": "Сузить выделение",
   "Shrink the selection": "Сузить выделение",
   "Size": "Кегль",
-  "Smart quotes and dashes": "Умные кавычки и тире",
+  "Smart punctuation": "Умная пунктуация",
+  "Fix capitals": "Исправлять заглавные",
   "Snug": "Плотно",
   "Sounds": "Звуки",
   "Spaced": "С интервалом",
@@ -1157,7 +1158,7 @@
   ],
   "{words} {chars} selected": "выделено: {words}, {chars}",
   "© 2026 Dmitry Eibozhenko and contributors": "© 2026 Дмитрий Эйбоженко и соавторы",
-  "“ ” and —": "“ ” и —",
+  "“ ” — … →": "« » — … →",
   "“{title}” changed on disk": "Файл «{title}» изменён на диске",
   "“{word}” again, {n} word after “{first}”.": [
     "«{word}» снова, через {n} слово после «{first}».",

@@ -213,6 +213,7 @@ fn shown(field: &str, p: &Prefs) -> String {
         "typewriter" => on_off(p.typewriter),
         "private_mode" => on_off(p.private_mode),
         "smart_punctuation" => on_off(p.smart_punctuation),
+        "fix_capitals" => on_off(p.fix_capitals),
         "spell_check" => match p.spell_check {
             SpellCheck::Always => tr!("Always"),
             SpellCheck::Editing => tr!("Editing only"),
@@ -624,7 +625,8 @@ impl Workspace {
             row_noted(tr!("Typewriter scrolling"), None, caption("own-typewriter", own.typewriter.is_some(), cx), own_chips("own-typewriter", (shown("typewriter", &general), true), on_off(), own.typewriter, |o, v| o.typewriter = v, cx)).into_any_element(),
             row_noted(tr!("Private mode"), None, caption("own-private", own.private_mode.is_some(), cx), own_chips("own-private", (shown("private_mode", &general), true), on_off(), own.private_mode, |o, v| o.private_mode = v, cx)).into_any_element(),
             crate::sheets::heading(tr!("AS YOU TYPE")),
-            row_noted(tr!("Smart quotes and dashes"), None, caption("own-smart", own.smart_punctuation.is_some(), cx), own_chips("own-smart", (shown("smart_punctuation", &general), true), on_off(), own.smart_punctuation, |o, v| o.smart_punctuation = v, cx)).into_any_element(),
+            row_noted(tr!("Smart punctuation"), None, caption("own-smart", own.smart_punctuation.is_some(), cx), own_chips("own-smart", (shown("smart_punctuation", &general), true), on_off(), own.smart_punctuation, |o, v| o.smart_punctuation = v, cx)).into_any_element(),
+            row_noted(tr!("Fix capitals"), None, caption("own-capitals", own.fix_capitals.is_some(), cx), own_chips("own-capitals", (shown("fix_capitals", &general), true), on_off(), own.fix_capitals, |o, v| o.fix_capitals = v, cx)).into_any_element(),
             row_noted(
                 tr!("Check spelling"),
                 None,

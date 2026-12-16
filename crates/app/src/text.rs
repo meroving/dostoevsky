@@ -138,13 +138,6 @@ impl TextIndex {
         &self.text[self.char_to_byte(r.start)..self.char_to_byte(r.end)]
     }
 
-    pub fn char_at(&self, c: usize) -> Option<char> {
-        if c >= self.chars {
-            return None;
-        }
-        self.text[self.char_to_byte(c)..].chars().next()
-    }
-
     pub fn prev_grapheme(&self, c: usize) -> usize {
         if c == 0 {
             return 0;

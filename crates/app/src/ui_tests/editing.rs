@@ -348,15 +348,59 @@ fn ed_6_the_header_has_a_find_button() {
 fn ed_7_smart_punctuation() {
     let mut ui = Ui::open("\n");
     ui.caret_at(0);
-    ui.type_text("\"Hi,\" it's a--b");
-    assert_eq!(ui.text(), "“Hi,” it’s a—b\n");
+    ui.type_text("\"Hi,\" it's a--b... x -> y <- z");
+    assert_eq!(ui.text(), "“Hi,” it’s a—b… x → y ← z\n");
 
-    ui.set_prefs(|p| p.smart_punctuation = false);
+    ui.set_prefs(|p| {
+        p.smart_punctuation = false;
+        p.fix_capitals = false;
+    });
     ui.keys("cmd-a backspace");
-    ui.type_text("\"Hi\" a--b");
-    assert_eq!(ui.text(), "\"Hi\" a--b");
+    ui.type_text("\"hi\" a--b. i");
+    assert_eq!(ui.text(), "\"hi\" a--b. i");
 }
 
+/// dsky-9yxn: a fix is its own undo step, and a spot taken back stays as typed.
+#[test]
+fn ed_7_undo_takes_back_only_the_fix() {
+    let mut ui = Ui::open("\n");
+    ui.caret_at(0);
+    ui.type_text("she typed THe ");
+    assert_eq!(ui.text(), "She typed The \n");
+    ui.keys("cmd-z");
+    assert_eq!(ui.text(), "She typed THe \n", "the space stays");
+    assert_eq!(ui.selection(), 14..14);
+    ui.type_text("end");
+    assert_eq!(ui.text(), "She typed THe end\n");
+
+    ui.keys("cmd-a backspace");
+    ui.type_text("\"");
+    assert_eq!(ui.text(), "“");
+    ui.keys("cmd-z");
+    assert_eq!(ui.text(), "\"", "the plain quote that was typed");
+}
+
+/// dsky-kabo, dsky-55uo.4: a Russian page gets «», „“ inside, and a dash for speech, but not
+/// under a list.
+#[test]
+fn ed_7_quotes_and_dialogue_in_the_texts_language() {
+    let para = "Он вышел на улицу и долго стоял у ворот, не зная, что это было и как.";
+    let mut ui = Ui::open(&format!("{para}\n"));
+    ui.caret_at(para.chars().count() + 1);
+    ui.type_text("- да, \"это \"так\"\", - сказал он.");
+    assert_eq!(ui.text(), format!("{para}\n—\u{a0}Да, «это „так“», - сказал он."));
+
+    let list = "- яблоки и груши, и это всё, что он купил на рынке";
+    let mut ui = Ui::open(&format!("{list}\n"));
+    ui.caret_at(list.chars().count() + 1);
+    ui.type_text("- сливы");
+    assert_eq!(ui.text(), format!("{list}\n- Сливы"), "a list stays a list");
+
+    let mut ui = Ui::open("\n");
+    ui.caret_at(0);
+    ui.type_text("He said \"no\" -- quietly");
+    assert_eq!(ui.text(), "He said “no” — quietly\n", "English keeps its quotes and no dialogue dash");
+}
 
 #[test]
 fn caret_slides_while_typing() {

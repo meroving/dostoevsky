@@ -574,7 +574,8 @@
   "Shrink Selection": "Reduzir Seleção",
   "Shrink the selection": "Reduzir a seleção",
   "Size": "Tamanho",
-  "Smart quotes and dashes": "Aspas e travessões inteligentes",
+  "Smart punctuation": "Pontuação inteligente",
+  "Fix capitals": "Corrigir maiúsculas",
   "Snug": "Justo",
   "Sounds": "Sons",
   "Spaced": "Espaçados",
@@ -1085,7 +1086,7 @@
   ],
   "{words} {chars} selected": "{words} {chars} selecionados",
   "© 2026 Dmitry Eibozhenko and contributors": "© 2026 Dmitry Eibozhenko e colaboradores",
-  "“ ” and —": "“ ” e —",
+  "“ ” — … →": "“ ” — … →",
   "“{title}” changed on disk": "“{title}” mudou no disco",
   "“{word}” again, {n} word after “{first}”.": [
     "“{word}” de novo, {n} palavra depois de “{first}”.",

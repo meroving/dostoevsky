@@ -308,8 +308,8 @@ fn the_date_takes_the_form_project_settings_chose() {
     let d = journal("iso", Some(crate::project::DateHeading::Iso));
     let mut ui = Ui::open_folder(&d.0);
     assert_eq!(page_text(&ui), format!("# {}\n\n", today_heading(crate::project::DateHeading::Iso)));
-    ui.type_text("x");
-    assert_eq!(page_text(&ui), format!("# {}\n\nx", today_heading(crate::project::DateHeading::Iso)));
+    ui.type_text("X");
+    assert_eq!(page_text(&ui), format!("# {}\n\nX", today_heading(crate::project::DateHeading::Iso)));
 
     let d = journal("chosen", None);
     let mut ui = Ui::open_folder(&d.0);
@@ -327,8 +327,8 @@ fn the_date_takes_the_form_project_settings_chose() {
     let d = journal("no-date", Some(crate::project::DateHeading::Off));
     let mut ui = Ui::open_folder(&d.0);
     assert_eq!(page_text(&ui), "");
-    ui.type_text("x");
-    assert_eq!(page_text(&ui), "x", "none: the page as typed");
+    ui.type_text("X");
+    assert_eq!(page_text(&ui), "X", "none: the page as typed");
 }
 
 #[test]
@@ -829,11 +829,11 @@ fn menus_name_what_the_window_holds() {
 fn a_file_can_grow_into_its_folder() {
     let d = book();
     let mut ui = Ui::open_file(&d.0.join("part-1/02-marmeladov.md"));
-    ui.type_text("x");
+    ui.type_text("X");
     ui.action(OpenEnclosingFolder);
     assert_eq!(ui.read(|ws, _| ws.project_kind()), Some(Kind::Book));
     assert!(ui.has_element("row-01-the-garret.md"));
-    assert!(page_text(&ui).starts_with('x'), "the page is untouched");
+    assert!(page_text(&ui).starts_with('X'), "the page is untouched");
 }
 
 #[test]

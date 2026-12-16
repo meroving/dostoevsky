@@ -867,6 +867,15 @@ fn paint_mask(shapes: &[MaskShape], window: &mut Window) {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct LastFix {
+    start: usize,
+    /// Where the caret was after the fix, and how much longer the fix made the text.
+    caret: usize,
+    delta: isize,
+    version: u64,
+}
+
 pub struct TextView {
     pub mode: Mode,
     pub model: Entity<DocModel>,
@@ -928,6 +937,12 @@ pub struct TextView {
     pub drop_mark: Option<Place>,
     pub drop_span: Option<Range<usize>>,
     last_typing: Option<Instant>,
+    /// The last as-you-type fix (`as_you_type.rs`), while it's still the latest edit, so ⌘Z can
+    /// take it back alone and leave that spot alone afterwards.
+    last_fix: Option<LastFix>,
+    declined_fix: Option<usize>,
+    /// The page's language for quotes and capitals, with the text's length when it was read.
+    typing_lang: Cell<Option<(usize, Option<prose::Lang>)>>,
     caret_on: bool,
     blink_epoch: Instant,
     caret_slide: Option<CaretSlide>,
@@ -1030,6 +1045,9 @@ impl TextView {
             drop_mark: None,
             drop_span: None,
             last_typing: None,
+            last_fix: None,
+            declined_fix: None,
+            typing_lang: Cell::new(None),
             caret_on: true,
             blink_epoch: Instant::now(),
             caret_slide: None,
@@ -1345,36 +1363,75 @@ impl TextView {
         if text.is_empty() {
             return;
         }
+        let composing = self.marked.is_some();
         let range = self.marked.take().unwrap_or(self.sel.clone());
         if self.mode == Mode::Field {
             text = text.replace('\n', " ");
         }
-        let mut range = range;
-        if self.mode == Mode::Page && self.prefs(cx).smart_punctuation && text.chars().count() == 1 {
-            let before = range.start.checked_sub(1).and_then(|i| self.index.char_at(i));
-            let before2 = range.start.checked_sub(2).and_then(|i| self.index.char_at(i));
-            match text.as_str() {
-                "\"" | "'" => {
-                    let opening = before.is_none_or(|b| b.is_whitespace() || "([{“‘—-".contains(b));
-                    text = match (text.as_str(), opening) {
-                        ("\"", true) => "“",
-                        ("\"", false) => "”",
-                        ("'", true) => "‘",
-                        _ => "’",
-                    }
-                    .into();
-                }
-                "-" if before == Some('-')
-                    && before2.is_some_and(|b| b.is_alphanumeric() || b == ' ')
-                    && range.is_empty() =>
-                {
-                    range = range.start - 1..range.end;
-                    text = "—".into();
-                }
-                _ => {}
+        let mut chars = text.chars();
+        let typed = match (chars.next(), chars.next()) {
+            (Some(c), None) if self.mode == Mode::Page && !composing => Some(c),
+            _ => None,
+        };
+        if self.replace(range, &text, cx) {
+            if let Some(c) = typed {
+                self.as_you_type(c, cx);
             }
         }
-        self.replace(range, &text, cx);
+    }
+
+    /// Smart punctuation and Fix capitals after a typed character, each fix its own undo step.
+    fn as_you_type(&mut self, typed: char, cx: &mut Context<Self>) {
+        let (smart, caps) = {
+            let p = self.prefs(cx);
+            (p.smart_punctuation, p.fix_capitals)
+        };
+        if !(smart || caps) || !self.sel.is_empty() {
+            return;
+        }
+        let caret = self.sel.end;
+        if self.declined_fix.is_some_and(|d| caret < d || caret > d + 64) {
+            self.declined_fix = None;
+        }
+        let line = self.index.line_of(caret);
+        let line_start = self.index.lines[line].char_start;
+        let before = self.index.slice(line_start..caret).to_string();
+        let prev_line = if line > 0 { self.index.line_str(line - 1).to_string() } else { String::new() };
+        let window = self.index.slice(caret.saturating_sub(20_000)..caret).to_string();
+        let lang = self.typing_lang(caret);
+        let input = crate::as_you_type::Input { line: &before, prev_line: &prev_line, window: &window, line_start, caret, lang, smart, caps };
+        for fix in crate::as_you_type::fixes(&input, typed) {
+            if self.declined_fix == Some(fix.range.start) {
+                continue;
+            }
+            let caret = self.sel.end;
+            let delta = fix.text.chars().count() as isize - fix.range.len() as isize;
+            self.model.update(cx, |m, _| m.doc.break_undo_group());
+            if !self.replace(fix.range.clone(), &fix.text, cx) {
+                return;
+            }
+            let after = caret.saturating_add_signed(delta);
+            self.sel = after..after;
+            self.model.update(cx, |m, _| m.doc.break_undo_group());
+            self.last_fix = Some(LastFix { start: fix.range.start, caret: after, delta, version: self.model.read(cx).version });
+        }
+    }
+
+    /// The text's language near the caret, read again only when the page has grown or shrunk
+    /// by enough to change the answer; the UI's while there's too little text to tell.
+    fn typing_lang(&self, caret: usize) -> prose::Lang {
+        let len = self.index.len();
+        let fresh = |(at, lang): (usize, Option<prose::Lang>)| at.abs_diff(len) < if lang.is_some() { 2000 } else { 40 };
+        let lang = match self.typing_lang.get().filter(|c| fresh(*c)) {
+            Some((_, lang)) => lang,
+            None => {
+                let sample = self.index.slice(caret.saturating_sub(8000)..(caret + 8000).min(len));
+                let lang = prose::detect(sample);
+                self.typing_lang.set(Some((len, lang)));
+                lang
+            }
+        };
+        lang.unwrap_or_else(crate::as_you_type::ui_lang)
     }
 
     fn delete_range(&mut self, r: Range<usize>, cx: &mut Context<Self>) {
@@ -1384,7 +1441,15 @@ impl TextView {
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) {
+        let fix = self.last_fix.take().filter(|f| self.mode == Mode::Page && f.version == self.model.read(cx).version);
         self.history(false, cx);
+        if let Some(f) = fix {
+            // What was typed comes back, the caret where it was, and this spot stays as it is.
+            self.declined_fix = Some(f.start);
+            let c = f.caret.saturating_add_signed(-f.delta);
+            self.sel = c..c;
+            cx.notify();
+        }
     }
 
     pub fn redo(&mut self, cx: &mut Context<Self>) {
