@@ -8,6 +8,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 pub enum Platform {
     Mac,
     Windows,
+    /// The AppImages, one per architecture (dsky-67pw.1).
+    LinuxX86_64,
+    LinuxAarch64,
 }
 
 impl Platform {
@@ -17,6 +20,10 @@ impl Platform {
             Some(Platform::Mac)
         } else if cfg!(windows) {
             Some(Platform::Windows)
+        } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            Some(Platform::LinuxX86_64)
+        } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+            Some(Platform::LinuxAarch64)
         } else {
             None
         }
@@ -27,6 +34,8 @@ impl Platform {
         match self {
             Platform::Mac => "mac",
             Platform::Windows => "windows",
+            Platform::LinuxX86_64 => "linux-x86_64",
+            Platform::LinuxAarch64 => "linux-aarch64",
         }
     }
 
@@ -34,6 +43,8 @@ impl Platform {
         match s {
             "mac" => Some(Platform::Mac),
             "windows" => Some(Platform::Windows),
+            "linux-x86_64" => Some(Platform::LinuxX86_64),
+            "linux-aarch64" => Some(Platform::LinuxAarch64),
             _ => None,
         }
     }
@@ -69,6 +80,10 @@ pub struct Feed {
     pub mac: Option<Asset>,
     #[serde(default)]
     pub windows: Option<Asset>,
+    #[serde(default, rename = "linux-x86_64")]
+    pub linux_x86_64: Option<Asset>,
+    #[serde(default, rename = "linux-aarch64")]
+    pub linux_aarch64: Option<Asset>,
 }
 
 impl Feed {
@@ -80,6 +95,8 @@ impl Feed {
         match p {
             Platform::Mac => self.mac.as_ref(),
             Platform::Windows => self.windows.as_ref(),
+            Platform::LinuxX86_64 => self.linux_x86_64.as_ref(),
+            Platform::LinuxAarch64 => self.linux_aarch64.as_ref(),
         }
     }
 
@@ -91,7 +108,7 @@ impl Feed {
     pub fn runs_on(&self, p: Platform, os: Option<&str>) -> bool {
         let min = self.asset(p).and_then(|a| a.min_os.as_deref()).or(match p {
             Platform::Mac => self.min_macos.as_deref(),
-            Platform::Windows => None,
+            _ => None,
         });
         match (min, os) {
             (Some(min), Some(os)) => !newer(min, os),
@@ -168,5 +185,20 @@ mod tests {
         assert!(f.runs_on(Platform::Windows, Some("10.0.19045")));
         assert!(f.runs_on(Platform::Mac, None), "an unknown system doesn't hide it");
         assert_eq!(f.notes_url(), "https://example.org/n");
+        assert_eq!(f.asset(Platform::LinuxX86_64), None, "no AppImage in this one");
+    }
+
+    #[test]
+    fn each_appimage_has_its_architecture() {
+        let json = r#"{"version":"1.3.1","url":"https://example.org/r",
+          "linux-x86_64":{"url":"https://example.org/D-x86_64.AppImage","size":10,"sha256":"ab","sig":"ed25519:00"},
+          "linux-aarch64":{"url":"https://example.org/D-aarch64.AppImage","size":11,"sha256":"cd","sig":"ed25519:01"}}"#;
+        let f = Feed::parse(json).unwrap();
+        assert!(f.asset(Platform::LinuxX86_64).unwrap().url.ends_with("x86_64.AppImage"));
+        assert!(f.asset(Platform::LinuxAarch64).unwrap().url.ends_with("aarch64.AppImage"));
+        assert!(f.runs_on(Platform::LinuxAarch64, None));
+        for p in [Platform::Mac, Platform::Windows, Platform::LinuxX86_64, Platform::LinuxAarch64] {
+            assert_eq!(Platform::from_key(p.key()), Some(p));
+        }
     }
 }

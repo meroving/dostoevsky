@@ -5,7 +5,8 @@
 # on Ubuntu 22.04 (.github/workflows/ci.yml, release.yml).
 #
 #   scripts/appimage.sh              # target/bundle/Dostoevsky-<version>-<x86_64|aarch64>.AppImage
-#   UPDATES=1 scripts/appimage.sh    # with the update check (updates.rs), which offers nothing on Linux yet
+#   UPDATES=1 scripts/appimage.sh    # updating itself (updates.rs, crates/update linux.rs): the project's releases
+#   FEATURES=shots UPDATES=1 scripts/appimage.sh   # more features (scripts/e2e_update_linux.sh)
 #
 # Needs GPUI's build libraries (ci.yml lists them), curl, and cargo-about for the third-party
 # licenses (cargo install cargo-about). No FUSE needed: appimagetool runs extracted.
@@ -39,8 +40,8 @@ case "$ARCH" in
   *) echo "only x86_64 and aarch64 so far (the tools are pinned for them)" >&2; exit 1 ;;
 esac
 
-FEATURES=""
-[ "${UPDATES:-}" = 1 ] && FEATURES=updates
+FEATURES="${FEATURES:-}"
+[ "${UPDATES:-}" = 1 ] && FEATURES="updates${FEATURES:+,$FEATURES}"
 cargo build --release --locked -p dostoevsky ${FEATURES:+--features "$FEATURES"}
 BIN=target/release/dostoevsky
 

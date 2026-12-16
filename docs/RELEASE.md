@@ -9,7 +9,7 @@ Dostoevsky ships in these places from the same commit and the same version numbe
 | Channel | Built by | How writers update |
 |---|---|---|
 | GitHub Release (`.dmg`, Windows `.msi`) | `scripts/bundle.sh` for the `.dmg`, or the release workflow run by hand for both (`scripts/msi.sh`, on GitHub's Windows runner) | the app updates itself: downloads in the background, installs at Restart to Update or the next quit (1.0.x: its notice, then Download) |
-| GitHub Release (Linux `.AppImage`, x86_64 and aarch64) | the release workflow (`scripts/appimage.sh`, on GitHub's Ubuntu 22.04 runners) | by hand from the release page, for now |
+| GitHub Release (Linux `.AppImage`, x86_64 and aarch64) | the release workflow (`UPDATES=1 scripts/appimage.sh`, on GitHub's Ubuntu 22.04 runners) | the AppImage updates itself where its folder is writable, from 1.3.1 (1.3.0's: download once more) |
 | Homebrew (`meroving/tap`) | `scripts/cask.sh` from that `.dmg` | the app updates itself (the cask says `auto_updates true`) |
 | Mac App Store | the maintainers' sandboxed build, uploaded to App Store Connect | the App Store |
 
@@ -44,7 +44,7 @@ versions. Its build fails if the update URL turns up in the binary.
    publisher until there's a code-signing certificate.
 4. **Homebrew.** Update the tap's cask (§5).
 5. **The update, last.** Build and deploy the landing page (§5) on the Mac that holds the release
-   key: `build_site.sh` downloads the release's `.dmg` and `.msi`, signs them, and writes
+   key: `build_site.sh` downloads the release's `.dmg`, `.msi` and AppImages, signs them, and writes
    `version.json`, which is what updates every running copy within six hours. Until it's deployed
    nobody gets the version, so the files can be published early and sent out when ready. The release
    page must be public by then (What's New and Download open it).
@@ -133,7 +133,7 @@ The `.dmg` on the GitHub Release is the file every other channel points at.
       it) and update with `brew upgrade`. Once the repository meets Homebrew's notability rules,
       submit the cask to `homebrew/homebrew-cask` and retire the tap.
 - [ ] **The update.** The landing page's build (`internal/scripts/build_site.sh`) writes
-      `version.json` from the newest `v*` tag: it downloads that release's `.dmg` and `.msi`, and the
+      `version.json` from the newest `v*` tag: it downloads that release's `.dmg`, `.msi` and AppImages, and the
       `sign` example (`crates/update/examples/sign.rs`) adds each one's size, SHA-256 and signature by
       the release key from the login Keychain. Its deploy publishes it, and every copy that updates
       itself installs it, so deploy only after the release is published and its files are final:

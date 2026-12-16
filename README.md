@@ -47,7 +47,8 @@ Free and open source. Website: [dostoevsky.app](https://dostoevsky.app).
 - **Linux**: the AppImage from the same release, for x86_64 or aarch64 (ARM). One file that runs on
   any desktop from Ubuntu 22.04 (glibc 2.35) on, Wayland or X11: make it executable
   (`chmod +x Dostoevsky-*.AppImage`) and open it. Spelling uses the system's Hunspell dictionaries
-  (`hunspell-en-us` and the like). It doesn't update itself yet: new versions are on the release page.
+  (`hunspell-en-us` and the like). From 1.3.1 it updates itself like the `.dmg`, replacing its own
+  file, when that file is in a folder you can change (`~/Applications`, say).
 - Or build it yourself: see [Build and run](#build-and-run).
 
 ---

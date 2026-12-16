@@ -7,7 +7,7 @@
 //! - [`sign`]: SHA-256 and the Ed25519 statement the release key signs.
 //! - [`net`]: the feed request and resumable downloads.
 //! - [`trust`]: the release key and the Mac team the app accepts.
-//! - [`mac`] / [`win`]: where the app is installed, staging and installing.
+//! - [`mac`] / [`win`] / [`linux`]: where the app is installed, staging and installing.
 //! - [`helper`]: the job the app hands over, and running it.
 
 pub mod feed;
@@ -20,6 +20,9 @@ pub mod trust;
 pub mod mac;
 #[cfg(windows)]
 pub mod win;
+// Built for tests on any Unix: it needs nothing of Linux's but /proc, which it can do without.
+#[cfg(any(target_os = "linux", all(unix, test)))]
+pub mod linux;
 
 pub use feed::{newer, Asset, Feed, Platform};
 
@@ -59,7 +62,8 @@ pub(crate) fn err<T>(msg: impl Into<String>) -> Result<T> {
 /// Where the running app is, and whether it can update itself there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
-    /// Installed where it can be replaced: the Mac's .app bundle, Windows' installed .exe.
+    /// Installed where it can be replaced: the Mac's .app bundle, Windows' installed .exe, an
+    /// AppImage in a folder the writer can change.
     InPlace(PathBuf),
     /// The Mac app runs from a disk image or a translocated copy (opened from Downloads without
     /// being moved): it updates once it's in Applications.
@@ -71,6 +75,10 @@ pub enum Place {
 
 /// The running app's place.
 pub fn place() -> Place {
+    // The AppImage's file, not the binary inside its mount.
+    #[cfg(target_os = "linux")]
+    return linux::place();
+    #[allow(unreachable_code)]
     let Ok(exe) = std::env::current_exe() else { return Place::Download };
     #[cfg(target_os = "macos")]
     return mac::place(&exe);

@@ -126,6 +126,7 @@ mod tests {
         let (p, _g) = file(b"the release");
         assert!(verify_file(&p, &a, "1.3.0", Platform::Mac, &keys).is_err(), "offered as another version");
         assert!(verify_file(&p, &a, "1.2.0", Platform::Windows, &keys).is_err(), "offered to another system");
+        assert!(verify_file(&p, &a, "1.2.0", Platform::LinuxAarch64, &keys).is_err(), "or another AppImage's architecture");
         assert!(verify_file(&p, &a, "1.2.0", Platform::Mac, &[public_key(&[8; 32])]).is_err(), "another key");
         let (q, _h) = file(b"the relEase");
         assert!(verify_file(&q, &a, "1.2.0", Platform::Mac, &keys).is_err(), "other bytes");

@@ -26,6 +26,7 @@ OPENROUTER_API_KEY=… cargo run -p ai --example word_versions               # W
 scripts/run_flows.sh [flow…]                 # PRD §7 flows against the real app → target/flows/*.png
 scripts/e2e_bundle.sh                        # bundled .app via LaunchServices: save, recent, folder, kill -9, FSEvents
 scripts/e2e_update.sh                        # a real update: local signed feed → Restart to Update / Quit → helper swaps the .app
+scripts/e2e_update_linux.sh                  # the same for the AppImage, in a Linux desktop session (the VM)
 scripts/check_private_api.sh target/release/dostoevsky   # no private Apple API in the binary (vendor/gpui-pre-macos)
 cargo test -p gpui-pre-windows right_to_left # Windows: Hebrew and Arabic not mirrored (vendor/gpui-pre-windows, PATCHES.md)
 cargo test -p gpui-pre-windows us_keys       # Windows: shortcuts in non-Latin keyboard layouts (vendor/gpui-pre-windows, PATCHES.md)

@@ -667,6 +667,12 @@ fn quit(cx: &mut App) -> bool {
 }
 
 fn main() {
+    // `dostoevsky --version`: what a staged AppImage is asked before it replaces the running one
+    // (crates/update linux.rs), answered before anything else starts.
+    if std::env::args_os().skip(1).eq(["--version"]) {
+        println!("Dostoevsky {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     // `dostoevsky --apply-update …`: the helper installing an update once the app has quit.
     #[cfg(feature = "updates")]
     if let Some(code) = update::helper::main_if_helper() {

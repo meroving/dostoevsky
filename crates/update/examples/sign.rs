@@ -1,7 +1,7 @@
 //! One system's entry in `version.json`, signed with the release key (`internal/scripts/build_site.sh`
 //! runs it on the release's own files):
 //!
-//!     cargo run -q -p update --example sign -- <version> <mac|windows> <file> <url> [min_os]
+//!     cargo run -q -p update --example sign -- <version> <mac|windows|linux-x86_64|linux-aarch64> <file> <url> [min_os]
 //!
 //! prints `{"url":…,"size":…,"sha256":…,"sig":["ed25519:…"],"min_os":…}`; `sign --public` prints
 //! the key's public half. The key comes from
@@ -40,11 +40,11 @@ fn main() {
         return;
     }
     let [version, platform, file, url, rest @ ..] = &args[..] else {
-        eprintln!("usage: sign <version> <mac|windows> <file> <url> [min_os]");
+        eprintln!("usage: sign <version> <mac|windows|linux-x86_64|linux-aarch64> <file> <url> [min_os]");
         std::process::exit(2);
     };
     let platform = Platform::from_key(platform).unwrap_or_else(|| {
-        eprintln!("the system is mac or windows");
+        eprintln!("the system is mac, windows, linux-x86_64 or linux-aarch64");
         std::process::exit(2);
     });
     let secret = secret();

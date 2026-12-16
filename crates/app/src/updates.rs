@@ -1,4 +1,4 @@
-//! Automatic updates (TECH-NOTES §14): the .dmg and .msi builds check `version.json` 10 s after
+//! Automatic updates (TECH-NOTES §14): the .dmg, .msi and AppImage builds check `version.json` 10 s after
 //! launch and every 6 hours, download the new version in the background, check it
 //! (`crates/update`), and say so in one quiet line: *Dostoevsky 1.2.0 is ready · Restart to
 //! Update*. Restart, or the next quit, hands it to the helper (`dostoevsky --apply-update`), which
@@ -34,7 +34,8 @@ pub struct Saved {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Staged {
     pub version: String,
-    /// The Mac's staged app beside the installed one; Windows' verified .msi.
+    /// The Mac's staged app beside the installed one; Windows' verified .msi; the staged AppImage
+    /// beside the running one.
     pub path: PathBuf,
     /// What's New.
     pub notes: String,
@@ -183,7 +184,8 @@ mod check {
         }
     }
 
-    /// Downloads wait here: the Mac's caches, Windows' local app data; the support folder in tests.
+    /// Downloads wait here: the Mac's caches, Windows' local app data, `$XDG_CACHE_HOME`; the
+    /// support folder in tests.
     fn dir() -> Option<PathBuf> {
         if let Ok(d) = std::env::var("DOSTOEVSKY_SUPPORT_DIR") {
             return Some(PathBuf::from(d).join("Updates"));
@@ -191,9 +193,16 @@ mod check {
         let base = directories::BaseDirs::new()?;
         Some(if cfg!(target_os = "macos") {
             base.cache_dir().join(crate::APP_ID).join("Updates")
-        } else {
+        } else if cfg!(windows) {
             base.data_local_dir().join("Dostoevsky").join("Updates")
+        } else {
+            base.cache_dir().join("dostoevsky").join("Updates")
         })
+    }
+
+    /// A staged app (a folder on the Mac) or file, gone.
+    fn remove_staged(p: &Path) {
+        let _ = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
     }
 
     fn log(msg: impl AsRef<str>) {
@@ -210,9 +219,7 @@ mod check {
     /// Clears what an install left: the download, the helper's copy, an old staged app.
     fn tidy(saved: &mut Saved) {
         if let Some(s) = saved.ready.take() {
-            if s.path.is_dir() {
-                let _ = std::fs::remove_dir_all(&s.path);
-            }
+            remove_staged(&s.path);
         }
         saved.tries = None;
         if let Some(d) = dir() {
@@ -434,9 +441,7 @@ mod check {
         std::thread::spawn(move || {
             let r = (|| -> update::Result<PathBuf> {
                 if let Some(old) = old.filter(|o| o.version != version) {
-                    if old.path.is_dir() {
-                        let _ = std::fs::remove_dir_all(&old.path);
-                    }
+                    remove_staged(&old.path);
                 }
                 let trust = Trust::get();
                 let dest = net::file_in(&d, &asset);
@@ -496,12 +501,15 @@ mod check {
         .detach();
     }
 
-    /// The Mac's app out of the disk image, beside the installed one; Windows' .msi as it is.
+    /// The Mac's app out of the disk image, beside the installed one; Windows' .msi as it is; the
+    /// AppImage beside the running one, executable, once it has said its version.
     #[allow(unused_variables)]
     fn stage(dest: &Path, app: &Path, version: &str, trust: &Trust) -> update::Result<PathBuf> {
         #[cfg(target_os = "macos")]
         return update::mac::stage_dmg(dest, app, version, trust);
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        return update::linux::stage(dest, app, version);
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         return Ok(dest.to_path_buf());
     }
 
@@ -564,7 +572,8 @@ mod check {
     }
 
     /// Who installs, and what: on the Mac this binary swaps the bundles; on Windows a copy of it
-    /// outside the install folder runs the installer.
+    /// outside the install folder runs the installer; on Linux a copy outside the AppImage's mount
+    /// renames the staged AppImage over the running one.
     #[cfg(target_os = "macos")]
     fn handoff(exe: &Path, _dir: &Path, s: &Staged, app: PathBuf) -> Option<(PathBuf, helper::Kind)> {
         Some((exe.to_path_buf(), helper::Kind::Mac { staged: s.path.clone(), app, version: Some(s.version.clone()) }))
@@ -581,8 +590,19 @@ mod check {
         }
     }
 
-    /// Nothing installs itself here yet (`Place` is always Download).
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
+    fn handoff(exe: &Path, dir: &Path, s: &Staged, appimage: PathBuf) -> Option<(PathBuf, helper::Kind)> {
+        match update::linux::helper_copy(exe, dir) {
+            Ok(h) => Some((h, helper::Kind::Linux { staged: s.path.clone(), appimage })),
+            Err(e) => {
+                log(format!("helper: {e}"));
+                None
+            }
+        }
+    }
+
+    /// Nothing installs itself here (`Place` is always Download).
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     fn handoff(_exe: &Path, _dir: &Path, _s: &Staged, _app: PathBuf) -> Option<(PathBuf, helper::Kind)> {
         None
     }

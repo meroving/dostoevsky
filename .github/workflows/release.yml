@@ -1,7 +1,8 @@
 # Manual only: Actions → Release → Run workflow, with a vX.Y.Z tag that's already pushed → a
 # universal .dmg signed with the Developer ID, notarized and stapled, attached to a draft GitHub
 # Release (dsky-a8n.10, docs/RELEASE.md §4 and §5), and beside it the Windows .msi (dsky-fbso.14),
-# updating itself, and the Linux AppImages for x86_64 and aarch64 (dsky-fbso.13), which don't yet.
+# updating itself, and the Linux AppImages for x86_64 and aarch64 (dsky-fbso.13), updating themselves
+# since 1.3.1 (dsky-67pw.1).
 # Look the draft over, then publish it; the Homebrew cask for that .dmg is in the run's summary.
 # The .dmg is usually built locally (docs/RELEASE.md §4): then run this with "No .dmg" once the
 # release exists, and it adds the .msi and the AppImages to it. Pushing a tag runs nothing.
@@ -165,9 +166,8 @@ jobs:
         run: gh release upload "$TAG" target/bundle/Dostoevsky-*-x64.msi --clobber
 
   appimage:
-    # Each AppImage built on the oldest Ubuntu it should run on, as ci.yml does, and started under
-    # Xvfb with Mesa's software Vulkan before it's attached. No update check: off the Mac and
-    # Windows the feed has nothing to offer yet (TECH-NOTES §14).
+    # Each AppImage built on the oldest Ubuntu it should run on, as ci.yml does, with updates
+    # (TECH-NOTES §14), and started under Xvfb with Mesa's software Vulkan before it's attached.
     needs: dmg
     if: ${{ always() && (needs.dmg.result == 'success' || needs.dmg.result == 'skipped') }}
     strategy:
@@ -207,7 +207,13 @@ jobs:
           tool: cargo-about
 
       - name: The AppImage
-        run: scripts/appimage.sh
+        run: UPDATES=1 scripts/appimage.sh
+
+      - name: It says its version (what an update asks before it installs)
+        run: |
+          app="$(ls target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage)"
+          says="$(APPIMAGE_EXTRACT_AND_RUN=1 "$app" --version)"
+          [ "$says" = "Dostoevsky ${TAG#v}" ] || { echo "::error::the AppImage says \"$says\""; exit 1; }
 
       - name: It starts and stays open
         run: |

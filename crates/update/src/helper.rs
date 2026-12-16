@@ -5,7 +5,8 @@
 //!
 //! On the Mac the helper is the running app's own binary: the code that checked the update is the
 //! code that installs it, and its file stays open while its bundle is swapped away. On Windows it's a
-//! copy outside the install folder, since the installer replaces the installed .exe.
+//! copy outside the install folder, since the installer replaces the installed .exe; on Linux a copy
+//! outside the AppImage's mount, which goes when the app quits.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -24,6 +25,8 @@ pub enum Kind {
     Mac { staged: PathBuf, app: PathBuf, version: Option<String> },
     /// Run the verified installer; `exe` is the installed app to open afterwards.
     Windows { msi: PathBuf, exe: PathBuf },
+    /// Rename the staged AppImage over the running one's file (checked when it was staged).
+    Linux { staged: PathBuf, appimage: PathBuf },
     /// Only open `app` once this one is gone (after moving to Applications with nothing to swap).
     Open { app: PathBuf },
 }
@@ -57,6 +60,10 @@ impl Job {
                 path("--msi", msi);
                 path("--exe", exe);
             }
+            Kind::Linux { staged, appimage } => {
+                path("--staged", staged);
+                path("--appimage", appimage);
+            }
             Kind::Open { app } => path("--open", app),
         }
         if let Some(l) = &self.log {
@@ -76,6 +83,7 @@ impl Job {
         }
         let mut pid = None;
         let (mut staged, mut app, mut version, mut msi, mut exe, mut open, mut log) = (None, None, None, None, None, None, None);
+        let mut appimage = None;
         let mut relaunch = false;
         let mut it = args[1..].iter();
         while let Some(k) = it.next() {
@@ -93,14 +101,16 @@ impl Job {
                 "--msi" => msi = Some(PathBuf::from(v)),
                 "--exe" => exe = Some(PathBuf::from(v)),
                 "--open" => open = Some(PathBuf::from(v)),
+                "--appimage" => appimage = Some(PathBuf::from(v)),
                 "--log" => log = Some(PathBuf::from(v)),
                 _ => return None,
             }
         }
-        let kind = match (staged, app, msi, exe, open) {
-            (Some(staged), Some(app), None, None, None) => Kind::Mac { staged, app, version },
-            (None, None, Some(msi), Some(exe), None) => Kind::Windows { msi, exe },
-            (None, None, None, None, Some(app)) => Kind::Open { app },
+        let kind = match (staged, app, msi, exe, open, appimage) {
+            (Some(staged), Some(app), None, None, None, None) => Kind::Mac { staged, app, version },
+            (None, None, Some(msi), Some(exe), None, None) => Kind::Windows { msi, exe },
+            (Some(staged), None, None, None, None, Some(appimage)) if version.is_none() => Kind::Linux { staged, appimage },
+            (None, None, None, None, Some(app), None) => Kind::Open { app },
             _ => return None,
         };
         Some(Job { pid: pid?, kind, relaunch, log })
@@ -161,6 +171,8 @@ fn wait_for_exit(pid: u32, wait: Duration) -> bool {
     return crate::mac::wait_for_exit(pid, wait);
     #[cfg(windows)]
     return crate::win::wait_for_exit(pid, wait);
+    #[cfg(target_os = "linux")]
+    return crate::linux::wait_for_exit(pid, wait);
     #[allow(unreachable_code)]
     {
         let _ = (pid, wait);
@@ -235,6 +247,23 @@ fn install(job: &Job, log: &mut Log) -> i32 {
             let _ = crate::win::open(app);
             0
         }
+        #[cfg(target_os = "linux")]
+        Kind::Linux { staged, appimage } => {
+            use crate::linux;
+            let code = match linux::swap(staged, appimage) {
+                Ok(()) => 0,
+                Err(e) => {
+                    log.line(format!("swap: {e}"));
+                    1
+                }
+            };
+            if job.relaunch {
+                if let Err(e) = linux::open(appimage) {
+                    log.line(format!("relaunch: {e}"));
+                }
+            }
+            code
+        }
         #[allow(unreachable_patterns)]
         other => {
             log.line(format!("not on this system: {other:?}"));
@@ -267,6 +296,12 @@ mod tests {
             log: None,
         });
         round_trip(Job { pid: 1, kind: Kind::Open { app: "/Applications/Dostoevsky.app".into() }, relaunch: true, log: None });
+        round_trip(Job {
+            pid: 9,
+            kind: Kind::Linux { staged: "/home/a/Applications/.Dostoevsky-1.3.2.AppImage".into(), appimage: "/home/a/Applications/Dostoevsky.AppImage".into() },
+            relaunch: true,
+            log: Some("/home/a/.cache/dostoevsky/Updates/updates.log".into()),
+        });
     }
 
     #[test]

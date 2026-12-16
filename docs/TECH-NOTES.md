@@ -474,7 +474,7 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   `CopyFinalMarkdown` and `ViewSource` stay, so keymaps that bind them keep working.
 
 
-## 14. Updates (the .dmg and .msi builds)
+## 14. Updates (the .dmg, .msi and AppImage builds)
 
 The app updates itself as most desktop apps do: it checks quietly, downloads in the background,
 checks what it downloaded, and installs it when the writer restarts or quits. Mockups and the
@@ -482,14 +482,13 @@ decisions behind it: `internal/mockups/auto-update.html`.
 
 - **Which builds:** the `updates` cargo feature (`crates/app/src/updates.rs`, `crates/update`).
   `scripts/bundle.sh` turns it on only for a build signed by the project's team (`UPDATES_TEAM`);
-  the release workflow builds the `.msi` with it (`UPDATES=1`; nothing to sign the `.msi` by yet,
-  so the workflow is what makes a build the project's). A fork's build, signed by someone else or
+  the release workflow builds the `.msi` and the AppImages with it (`UPDATES=1`; nothing to sign
+  them by yet, so the workflow is what makes a build the project's). A fork's build, signed by someone else or
   not at all, never asks dostoevsky.app; a fork with its own feed changes `FEED_URL`
   (`crates/update/src/net.rs`), the key and team (`trust.rs`) and `UPDATES_TEAM`. The App Store
   build has no update code at all (App Review 2.4.5); its build script fails if the binary names
-  `version.json`. Plain `cargo run` builds don't check. The released AppImage is built without
-  it: the feed has no Linux entry and `Platform::current()` no Linux, so a build with `UPDATES=1`
-  checks and never offers anything.
+  `version.json`. Plain `cargo run` builds don't check. 1.3.0's AppImages were built without it and
+  can't update themselves: 1.3.1 is downloaded once more.
 - **On by default.** Preferences → General → *Update automatically* (`prefs.auto_update`); unset,
   it follows 1.0.x's opt-in answer (`check_updates`): a writer who said no keeps it off. Off, the
   app checks nothing by itself; *Check for Updates…* (the App menu; Help off the Mac) and *Check
@@ -500,7 +499,9 @@ decisions behind it: `internal/mockups/auto-update.html`.
   requests by day and version and records nothing else, no address (the privacy page says so).
 - **The feed:** `version.json` v2, written by `internal/scripts/build_site.sh` from the newest
   release: v1's `version`, `url`, `dmg`, `min_macos` (1.0.x reads them and shows Download), plus
-  `notes` and one entry per system, `mac` and `windows`: `{url, size, sha256, sig, min_os}`.
+  `notes` and one entry per system, `mac`, `windows`, `linux-x86_64` and `linux-aarch64`:
+  `{url, size, sha256, sig, min_os}`. The AppImage's architecture is part of its system's name, so
+  one architecture's file can't be offered to the other.
 - **Trust:** `sig` is Ed25519 over `dostoevsky-update-v1\n<version>\n<system>\n<sha256>\n<size>\n`
   (`crates/update/src/sign.rs`), so a signed file can't be offered as another version or to another
   system. The public key is compiled in (`trust.rs`; several while one is being replaced); the
@@ -508,12 +509,16 @@ decisions behind it: `internal/mockups/auto-update.html`.
   feed are https only. On the Mac the staged app must also pass `codesign --verify --deep --strict`
   with the requirement *anchor apple generic, team PLT967TAS9, identifier app.dostoevsky.Dostoevsky*,
   `spctl --assess` (notarized), and say the feed's version. Windows' `.msi` isn't Authenticode-signed
-  yet, so the Ed25519 signature is all that vouches for it.
+  yet, so the Ed25519 signature is all that vouches for it; the same for the AppImage, which must
+  also answer `--version` with the feed's version once staged.
 - **Download and stage** (on a thread): to `~/Library/Caches/app.dostoevsky.Dostoevsky/Updates/`
-  (Windows: `%LOCALAPPDATA%\Dostoevsky\Updates\`) through a `.part` file that a later try resumes
+  (Windows: `%LOCALAPPDATA%\Dostoevsky\Updates\`; Linux: `$XDG_CACHE_HOME/dostoevsky/Updates/`)
+  through a `.part` file that a later try resumes
   (`Range`). On the Mac the `.dmg` is mounted (`hdiutil attach -nobrowse -readonly`) and its app
   copied with `ditto` to a hidden `.Dostoevsky-X.Y.Z.app` beside the installed one, so the swap stays
-  on one volume. Windows keeps the verified `.msi`. Then the update is *ready*.
+  on one volume. Windows keeps the verified `.msi`. Linux copies the AppImage to a hidden
+  `.Dostoevsky-X.Y.Z.AppImage` beside the running one (same filesystem), makes it executable and runs
+  it with `--version` (`main` answers before anything starts). Then the update is *ready*.
 - **What the writer sees:** a line at the foot of the window, never while typing: *Dostoevsky 1.2.0
   is ready · Restart to Update · What's New*; the menu item becomes *Restart to Update to 1.2.0*.
   Progress (*Downloading Dostoevsky 1.2.0… 42%*) and answers show only when the writer asked.
@@ -536,13 +541,19 @@ decisions behind it: `internal/mockups/auto-update.html`.
     A newer version, or another build of the same one (`AllowSameVersionUpgrades`), replaces the
     installed one, and the old version goes inside the install transaction (`afterInstallInitialize`),
     so an install that fails leaves it as it was.
+  - **Linux** (dsky-67pw.1): the helper is a copy of the binary in `Updates/helper/` (the AppImage's
+    FUSE mount goes when the app quits; the AppImage carries no libraries, so the copy runs as it is).
+    It waits for the pid (a zombie counts as gone), `rename`s the staged AppImage over `$APPIMAGE` in
+    one step (a running AppImage holds its old file open) and starts it again from the same path,
+    so a desktop entry pointing there keeps working.
   Each hand-over counts a try (`updates.json`); two for one version that didn't take, and the app
   shows *Download* for it instead. The helper logs to `Updates/updates.log`.
 - **Where it can't install** (`update::place`): a Mac app run from a disk image or a translocated copy
   shows *Move Dostoevsky to Applications to keep it up to date · Move · Not Now* when there's an update
   (Move copies it to `/Applications` and reopens it there); an app it can't write to (installed by an
-  administrator), or a Windows copy the installer didn't put in `%LOCALAPPDATA%\Programs\Dostoevsky`,
-  shows *Dostoevsky 1.2.0 is available · Download · Not Now*, which opens the release page.
+  administrator), a Windows copy the installer didn't put in `%LOCALAPPDATA%\Programs\Dostoevsky`,
+  or on Linux anything but an AppImage (`$APPIMAGE` unset: a build, a distribution's package) or an
+  AppImage in a folder the writer can't change, shows *Dostoevsky 1.2.0 is available · Download · Not Now*, which opens the release page.
 - **Homebrew:** the cask says `auto_updates true`, so `brew upgrade` leaves a self-updating app alone.
 - **Kept in** `prefs.json` (`auto_update`, `check_updates`) and `updates.json` (the last check, failures
   in a row, the version last launched, the ready update, tries).
@@ -550,7 +561,9 @@ decisions behind it: `internal/mockups/auto-update.html`.
   staged and swapped); `scripts/e2e_update.sh` on the bundled app: a local feed signed with a
   throwaway key (`DOSTOEVSKY_UPDATE_KEY`, only in `shots` builds, which also allow http), then
   Restart to Update (installed and reopened), Quit (installed, nothing reopened), and a release signed
-  with another key (refused).
+  with another key (refused). `scripts/e2e_update_linux.sh` does the same with the AppImage in a
+  desktop session (the Linux VM), plus another architecture's file (refused), an AppImage in a
+  read-only folder and a bare binary (neither downloads).
 
 
 ## 15. Themes (dsky-1vey)
