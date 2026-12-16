@@ -63,6 +63,7 @@ mod text;
 mod shots;
 mod sheets;
 mod sentence_keys;
+mod settings_io;
 mod sidebar;
 mod theme;
 mod theme_import;

@@ -8,7 +8,8 @@ shows no note.
 
 Each line that starts with `- ` is one line of the note; anything else is ignored. Two to five
 lines, each one sentence or two, short enough for the card (110 characters at most). A line that
-starts with `[mac]` or `[windows]` shows only on that system. Every language has the same lines
+starts with `[mac]` or `[windows]` shows only on that system, and one with `[appstore]` only in
+the App Store build. Every language has the same lines
 in the same order, with the same `[mac]` and `[windows]` marks; the tests check that.
 
 ```text

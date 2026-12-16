@@ -369,6 +369,11 @@ its folder.
 Every command has a shortcut and a menu item, and every binding can be changed in
 `~/.config/dostoevsky/keymap.json` (changes apply live). ⇧⌘K lists them all.
 
+Preferences → General → *Export Settings…* puts your settings, themes, keymap and Recent list
+in one `.dostoevsky-settings` file, and *Import Settings…* takes it on another computer. On a Mac,
+Import opens on the other build's settings folder, so moving between the download and the App
+Store build brings everything across in two clicks.
+
 On Windows the keys follow Windows: ⌘ is Ctrl, ⌥⌘ is Alt (Alt+A for AI ideas, Alt+M for a
 comment), ⌃⌘ is Alt+Shift, and ⌥ on the arrows is Ctrl. Print is Ctrl+P, so the left panel is
 Ctrl+Shift+P. The menus sit in the window's header (Alt or F10 reaches them from the keyboard),

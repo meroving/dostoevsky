@@ -606,3 +606,51 @@ fn reset_all_settings_keeps_what_isnt_a_setting() {
     ui.click_id("reset-settings");
     assert!(!ui.app.has_pending_prompt());
 }
+
+/// dsky-gd55: Import Settings… takes another build's folder (or a file Export Settings… wrote),
+/// asks, then every window has its settings; this build's AI connections and memory stay.
+#[test]
+fn import_and_export_settings() {
+    let mut ui = Ui::open(DOC);
+    let support = crate::files::support_dir().unwrap();
+    let other = std::env::temp_dir().join(format!("dostoevsky-other-build-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&other);
+    std::fs::create_dir_all(other.join("Themes")).unwrap();
+    let theirs = Prefs { font_size: 23., private_mode: true, welcome_shown: false, ..Prefs::default() };
+    std::fs::write(other.join("prefs.json"), serde_json::to_string(&theirs).unwrap()).unwrap();
+    std::fs::write(other.join("Themes").join("alpenglow.json"), r#"{"name":"Alpenglow"}"#).unwrap();
+    std::fs::write(other.join("recent.json"), r#"["/tmp/their-chapter.md"]"#).unwrap();
+    ui.set_prefs(|p| p.welcome_shown = true);
+    let before = prefs(&ui);
+
+    ui.keys("cmd-,");
+    scroll_to(&mut ui, "import-settings");
+    crate::platform::FOLDER_ANSWER.with(|a| *a.borrow_mut() = Some(other.clone()));
+    ui.click_id("import-settings");
+    ui.answer_prompt("Cancel");
+    assert_eq!(prefs(&ui), before, "Cancel changes nothing");
+
+    crate::platform::FOLDER_ANSWER.with(|a| *a.borrow_mut() = Some(other.clone()));
+    ui.click_id("import-settings");
+    ui.answer_prompt("Import");
+    let after = prefs(&ui);
+    assert_eq!((after.font_size, after.private_mode), (23., true));
+    assert!(after.welcome_shown, "the welcome page doesn't come back");
+    assert!(support.join("Themes").join("alpenglow.json").exists(), "their themes come along");
+    assert_eq!(ui.status().as_deref(), Some("Settings imported"));
+    let saved = serde_json::from_slice::<Prefs>(&std::fs::read(support.join("prefs-before-reset.json")).unwrap()).unwrap();
+    assert_eq!(saved, before, "the settings replaced are kept for support");
+    assert!(other.join("prefs.json").exists(), "the other build's folder stays as it was");
+
+    let file = other.join("Dostoevsky Settings.dostoevsky-settings");
+    ui.click_id("export-settings");
+    ui.choose_save_path(&file);
+    assert_eq!(ui.status().as_deref(), Some("Exported Dostoevsky Settings.dostoevsky-settings"));
+    assert_eq!(crate::settings_io::Plan::read(&file).and_then(|p| p.prefs), Some(after.clone()));
+
+    crate::platform::FOLDER_ANSWER.with(|a| *a.borrow_mut() = Some(other.join("Themes")));
+    std::fs::remove_file(other.join("Themes").join("alpenglow.json")).unwrap();
+    ui.click_id("import-settings");
+    assert!(!ui.app.has_pending_prompt(), "nothing to import asks nothing");
+    assert_eq!(ui.status().as_deref(), Some("Couldn’t import these settings"));
+}

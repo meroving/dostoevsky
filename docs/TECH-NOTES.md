@@ -132,6 +132,20 @@ cx.bind_keys([
 - `notify` watcher → on change, compare hashes (ignoring our own writes) → reload or prompt (FILE-5) → `doc_format::parse` re-anchors every record (FILE-FORMAT §5); detached groups come back in `LoadedDoc::kept.detached`. Save with `doc_format::serialize` + `write_atomic` (about 14 ms to serialize and 10 ms to parse 96k words: `cargo run --release -p doc-format --example bench_format`).
 - **No save over words nobody has seen.** fseventsd can take tens of seconds to start a watcher, so a save never trusts the watcher alone: `Workspace::may_write_over_file` (in `save_to_current` and `save_on_leave`) reads the file first and, if it isn't the `disk_text` we last read or wrote, asks the FILE-5 question instead of writing. While that question is open (`Workspace::disk_prompt`) nothing is written over the file, so autosave can't put the page over theirs and make *Load Theirs* show words that are no longer on disk. Save As clears `disk_text`: the save panel already asked about replacing what's there.
 - Crash recovery: journal unsaved buffers every 5 s to `Recovery/`, offer to restore on launch.
+- **Import and Export Settings** (`settings_io.rs`, dsky-gd55, mockup settings-import): the .dmg keeps
+  its settings in `~/Library/Application Support/Dostoevsky`, the App Store build in its container,
+  and macOS moves the folder in only when the container is first made, so anyone who ran a
+  TestFlight build first keeps that old state. Preferences → General has *Import Settings…* and
+  *Export Settings…* beside Reset, in every build. Import takes a settings folder or a
+  `.dostoevsky-settings` file (a zip of the same paths) through `platform::ask_for_item`, opening
+  on the other Mac build's folder (choosing it is the sandbox's permission, so no entitlement),
+  else Documents. `Plan::read` checks it all first (a broken `prefs.json` or nothing usable:
+  *Couldn’t import these settings*); a native alert names what comes; then the old Preferences go
+  to `prefs-before-reset.json`, themes merge (the same file name replaced), the keymap and steers
+  replace these, learned words are learned and the Recent list gains theirs. This build's
+  `welcome_shown`, `last_seen_version` and AI connections stay (keys are per build). Copy, never
+  move: the other folder is untouched. The App Store build's 1.3.1 note points to it (`[appstore]`
+  lines in `assets/whats-new`).
 
 ## 8. Testing strategy
 

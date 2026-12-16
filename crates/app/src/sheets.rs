@@ -1099,6 +1099,18 @@ impl Workspace {
                     .pt_5()
                     .pb_2()
                     .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(
+                        button("import-settings", tr!("Import Settings…"), false)
+                            .on_click(cx.listener(|this, _, w, cx| this.import_settings(w, cx)))
+                            .test_support(),
+                    )
+                    .child(
+                        button("export-settings", tr!("Export Settings…"), false)
+                            .on_click(cx.listener(|this, _, w, cx| this.export_settings(w, cx)))
+                            .test_support(),
+                    )
                     .child(if nothing {
                         greyed_button("reset-settings", tr!("Reset All Settings…")).test_support()
                     } else {
@@ -1135,6 +1147,98 @@ impl Workspace {
                     this.flash_status(tr!("Settings reset"), cx);
                 });
             }
+        })
+        .detach();
+    }
+
+    /// Import Settings… (dsky-gd55): a settings file or another build's settings folder, the
+    /// panel opening on the other Mac build's folder.
+    fn import_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = crate::platform::ask_for_item(&crate::settings_io::start_at(), tr!("Choose a settings file or a settings folder"), tr!("Import"), cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Some(path)) = rx.recv().await else { return };
+            let _ = this.update_in(cx, |this, window, cx| this.confirm_import(path, window, cx));
+        })
+        .detach();
+    }
+
+    /// Asks, naming what the folder or file holds; the settings replaced are kept beside
+    /// `prefs.json`, as Reset keeps them.
+    fn confirm_import(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(plan) = crate::settings_io::Plan::read(&path) else {
+            self.flash_status(tr!("Couldn’t import these settings"), cx);
+            return;
+        };
+        let keymap = crate::keymap::path();
+        let mut said: Vec<String> = Vec::new();
+        if plan.prefs.is_some() {
+            said.push(tr!("Preferences replace the ones here.").into());
+        }
+        if !plan.themes.is_empty() {
+            said.push(trn!("{n} theme is added, replacing one of the same name.", "{n} themes are added, replacing ones of the same name.", plan.themes.len()));
+        }
+        if plan.keymap.is_some() && keymap.is_some() {
+            said.push(tr!("Keyboard shortcuts replace the ones here.").into());
+        }
+        if !plan.recent.is_empty() {
+            said.push(tr!("Recent files are added to your list.").into());
+        }
+        said.push(tr!("AI keys aren’t copied.").into());
+        let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let rx = window.prompt(PromptLevel::Info, &tr!("Import settings from “{name}”?", name = name), Some(&said.join(" ")), &[tr!("Import"), tr!("Cancel")], cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if rx.await != Ok(0) {
+                return;
+            }
+            let _ = this.update(cx, |this, cx| {
+                let here = Prefs::get(cx).clone();
+                here.save_before_reset();
+                if let Some(support) = crate::files::support_dir() {
+                    plan.apply_files(&support, keymap.as_deref());
+                }
+                crate::theme::reload();
+                if plan.steers.is_some() {
+                    crate::memory::Memory::load(cx);
+                }
+                for word in &plan.learned {
+                    crate::spell::Spelling::learn(cx, word);
+                }
+                match plan.prefs_over(&here) {
+                    Some(p) => {
+                        set_prefs(cx, |x| *x = p);
+                        crate::assist::on_prefs_open(cx);
+                    }
+                    None => {
+                        crate::theme::apply(cx);
+                        cx.refresh_windows();
+                    }
+                }
+                if plan.keymap.is_some() && keymap.is_some() {
+                    crate::keymap::apply(cx);
+                    crate::refresh_menus(cx);
+                }
+                this.flash_status(tr!("Settings imported"), cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Export Settings…: one `.dostoevsky-settings` file Import takes on any machine.
+    fn export_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(support) = crate::files::support_dir() else { return };
+        let bytes = crate::settings_io::export(Prefs::get(cx), &support, crate::keymap::path().as_deref());
+        let name = format!("{}.{}", tr!("Dostoevsky Settings"), crate::settings_io::EXTENSION);
+        let rx = cx.prompt_for_new_path(&crate::settings_io::documents(), Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = rx.await else { return };
+            let r = crate::files::write_atomic(&path, &bytes);
+            let _ = this.update(cx, |this, cx| match r {
+                Ok(()) => {
+                    let shown = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    this.flash_status_reveal(tr!("Exported {name}", name = shown), path, cx);
+                }
+                Err(e) => this.flash_status(tr!("Couldn't export: {error}", error = e), cx),
+            });
         })
         .detach();
     }

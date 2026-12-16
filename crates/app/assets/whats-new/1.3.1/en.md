@@ -1,0 +1,3 @@
+- Quotes and dashes follow the language you write in, and capitals are fixed as you type: THe becomes The.
+- Fix mistakes works with no AI set up: each word the spell checker doesn't know gets its best guess.
+- [appstore] Moving from the download? Import Settings… in Preferences → General brings your themes and settings.

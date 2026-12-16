@@ -1,0 +1,3 @@
+- Les guillemets et les tirets suivent la langue dans laquelle vous écrivez, et les majuscules se corrigent à la frappe : THe devient The.
+- Corriger les fautes marche sans IA : chaque mot inconnu du correcteur reçoit sa meilleure suggestion.
+- [appstore] Vous utilisiez la version téléchargée ? Importer les réglages… dans Préférences → Général reprend vos thèmes et réglages.

@@ -1,0 +1,3 @@
+- Virgolette e trattini seguono la lingua in cui scrivi, e le maiuscole si correggono mentre scrivi: THe diventa The.
+- Correggi gli errori funziona senza IA: ogni parola che il correttore non conosce riceve il suo suggerimento migliore.
+- [appstore] Arrivi dalla versione scaricata? Importa impostazioni… in Impostazioni → Generali porta con sé temi e impostazioni.

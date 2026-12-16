@@ -560,9 +560,13 @@ impl Prefs {
         }
     }
 
-    /// The settings as they were before Reset All Settings, beside `prefs.json`, for support.
+    /// The settings as they were before Reset All Settings or Import Settings, beside
+    /// `prefs.json`, for support.
     pub fn save_before_reset(&self) {
         if let Some(p) = Self::path().map(|p| p.with_file_name("prefs-before-reset.json")) {
+            if let Some(dir) = p.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
             if let Ok(json) = serde_json::to_vec_pretty(self) {
                 let _ = std::fs::write(p, json);
             }

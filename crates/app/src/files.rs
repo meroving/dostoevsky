@@ -332,6 +332,18 @@ pub fn add_recent(path: &Path) -> Vec<PathBuf> {
     list
 }
 
+/// Import Settings: another build's list after this one's, up to the usual length.
+pub fn add_to_recent(more: &[PathBuf]) {
+    let mut list = recent_stored();
+    for p in more {
+        if !list.contains(p) {
+            list.push(p.clone());
+        }
+    }
+    list.truncate(RECENT_KEPT);
+    save_recent(&list);
+}
+
 /// Removes a path from the recent list.
 pub fn remove_recent(path: &Path) -> Vec<PathBuf> {
     let mut list = recent();
