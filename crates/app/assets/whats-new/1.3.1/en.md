@@ -1,5 +1,5 @@
-- Quotes and dashes follow the language you write in, and capitals are fixed as you type: THe becomes The.
-- Fix mistakes works with no AI set up: each word the spell checker doesn't know gets its best guess.
+- Quotes and dashes follow the page's language, now shown in Statistics, and THe becomes The as you type.
+- Fix mistakes needs no AI: a best guess for each unknown word, and stray spaces put right.
+- In a book, Replace All changes every chapter at once, and one ⌘Z takes it all back.
 - [appstore] Moving from the download? Import Settings… in Preferences → General brings your themes and settings.
-- [linux] From now on the AppImage updates itself, and it offers to add itself to your apps.
-- [linux] English spelling is built in; Preferences → Writing adds dictionaries for other languages.
+- [linux] The AppImage now updates itself and joins your apps; English spelling is built in, more in Preferences.

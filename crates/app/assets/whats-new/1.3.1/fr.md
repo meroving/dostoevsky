@@ -1,5 +1,5 @@
-- Les guillemets et les tirets suivent la langue dans laquelle vous écrivez, et les majuscules se corrigent à la frappe : THe devient The.
-- Corriger les fautes marche sans IA : chaque mot inconnu du correcteur reçoit sa meilleure suggestion.
+- Les guillemets et les tirets suivent la langue de la page, désormais affichée dans Statistiques, et THe devient The à la frappe.
+- Corriger les fautes se passe d’IA : la meilleure suggestion pour chaque mot inconnu, et les espaces en trop remis en ordre.
+- Dans un livre, Tout remplacer change tous les chapitres d’un coup, et un seul ⌘Z annule le tout.
 - [appstore] Vous utilisiez la version téléchargée ? Importer les réglages… dans Préférences → Général reprend vos thèmes et réglages.
-- [linux] Désormais l’AppImage se met à jour toute seule et propose de s’ajouter à vos applications.
-- [linux] L’orthographe anglaise est intégrée ; Préférences → Écriture ajoute des dictionnaires pour les autres langues.
+- [linux] L’AppImage se met désormais à jour seule et rejoint vos applications ; l’orthographe anglaise est intégrée, d’autres dans Préférences.

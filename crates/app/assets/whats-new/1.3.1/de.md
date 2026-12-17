@@ -1,5 +1,5 @@
-- Anführungszeichen und Gedankenstriche folgen der Sprache, in der du schreibst, und Großbuchstaben werden beim Tippen korrigiert: aus THe wird The.
-- Fehler korrigieren geht auch ohne KI: Jedes Wort, das die Rechtschreibprüfung nicht kennt, bekommt ihren besten Vorschlag.
+- Anführungszeichen und Gedankenstriche folgen der Sprache der Seite, die jetzt die Statistik zeigt, und aus THe wird beim Tippen The.
+- Fehler korrigieren braucht keine KI: ein bester Vorschlag für jedes unbekannte Wort, und falsche Leerzeichen werden gerichtet.
+- In einem Buch ersetzt „Alle“ in allen Kapiteln auf einmal, und ein ⌘Z nimmt alles zurück.
 - [appstore] Vorher die Download-Version benutzt? Einstellungen importieren… unter Einstellungen → Allgemein holt Themen und Einstellungen.
-- [linux] Das AppImage aktualisiert sich ab jetzt selbst und bietet an, sich zu deinen Apps hinzuzufügen.
-- [linux] Englische Rechtschreibung ist eingebaut; Einstellungen → Schreiben fügt Wörterbücher für andere Sprachen hinzu.
+- [linux] Das AppImage aktualisiert sich jetzt selbst und kommt zu deinen Apps; Englisch prüft es von Haus aus, mehr in den Einstellungen.

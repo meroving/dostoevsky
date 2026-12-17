@@ -1,5 +1,5 @@
-- Las comillas y las rayas siguen el idioma en que escribes, y las mayúsculas se corrigen al teclear: THe pasa a ser The.
-- Corregir errores funciona sin IA: cada palabra que el corrector no conoce recibe su mejor sugerencia.
+- Las comillas y las rayas siguen el idioma de la página, que ahora muestran las Estadísticas, y THe pasa a ser The al teclear.
+- Corregir errores no necesita IA: la mejor sugerencia para cada palabra desconocida, y los espacios de más, arreglados.
+- En un libro, Reemplazar todo cambia todos los capítulos a la vez, y un solo ⌘Z lo deshace todo.
 - [appstore] ¿Vienes de la versión descargada? Importar ajustes… en Preferencias → General trae tus temas y ajustes.
-- [linux] A partir de ahora la AppImage se actualiza sola y ofrece añadirse a tus aplicaciones.
-- [linux] La ortografía en inglés viene incluida; Preferencias → Escritura añade diccionarios de otros idiomas.
+- [linux] La AppImage ahora se actualiza sola y se une a tus aplicaciones; la ortografía en inglés viene incluida, y más en Preferencias.
