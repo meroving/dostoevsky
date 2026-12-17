@@ -89,7 +89,8 @@ when the selection goes or the window loses focus. It only paints: the file is u
 Spelling is checked by the system in every language you have set up, mixed in one file if that's
 how you write: macOS's checker on a Mac, Windows' own (the one Word and Edge share) on Windows.
 *Check spelling* (Preferences → Writing) is Always, Editing only (writing mode stays unmarked)
-or Off.
+or Off. The Mac's dictation (press Fn twice, or the microphone key) types straight onto the page,
+into Find, the Alternatives panel and comments.
 
 The caret (Preferences → Writing → *Caret*) is a bar, an underline under the next letter, or
 hidden, in writing and editing alike; *Blinking* turns its blink off. A hidden caret still
