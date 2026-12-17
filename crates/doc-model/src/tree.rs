@@ -326,23 +326,35 @@ pub(crate) fn absorb_cuts(nodes: Vec<Node>, visible: bool, out_cuts: &mut Vec<No
                 let gm = Arc::make_mut(&mut g);
                 let active = gm.variants[gm.active].id;
                 let shows = gm.active;
+                let mut lifted = Vec::new();
                 for (k, v) in gm.variants.iter_mut().enumerate() {
                     let ns = std::mem::take(&mut v.content.nodes);
                     // A version that is only cuts empties and goes; its cuts are kept.
                     v.content = Container::from_nodes(absorb_cuts(ns, visible && k == shows, out_cuts, lost));
+                    lifted.extend(v.content.settle_comments());
                 }
                 gm.variants.retain(|v| !v.content.nodes.is_empty());
                 gm.keep_original();
-                if gm.variants.is_empty() {
-                    continue;
+                let kept = !gm.variants.is_empty();
+                if kept {
+                    gm.active = gm.variants.iter().position(|v| v.id == active).unwrap_or(0);
                 }
-                gm.active = gm.variants.iter().position(|v| v.id == active).unwrap_or(0);
-                out.push(Node::Group(g));
+                around_group(&mut out, lifted, kept.then_some(Node::Group(g)));
             }
             n => out.push(n),
         }
     }
     out
+}
+
+/// A group whose cuts were taken out, with its versions' comments settled first: a version
+/// left holding only comment marks is empty, and marks whose partner is outside the group sit
+/// at its edges (or where it was, if none of it is left).
+fn around_group(out: &mut Vec<Node>, lifted: Vec<Node>, group: Option<Node>) {
+    let (starts, ends): (Vec<Node>, Vec<Node>) = lifted.into_iter().partition(|n| matches!(n, Node::CommentStart(_)));
+    out.extend(starts);
+    out.extend(group);
+    out.extend(ends);
 }
 
 /// The cuts that take no room on the visible path of a deleted group: their spot went with
@@ -368,19 +380,21 @@ pub(crate) fn drop_cuts(nodes: Vec<Node>) -> Vec<Node> {
             Node::Group(mut g) if g.contains_any_cut() => {
                 let gm = Arc::make_mut(&mut g);
                 let active = gm.variants[gm.active].id;
+                let mut lifted = Vec::new();
                 for v in &mut gm.variants {
                     let ns = std::mem::take(&mut v.content.nodes);
                     v.content = Container::from_nodes(drop_cuts(ns));
+                    lifted.extend(v.content.settle_comments());
                 }
                 // A version that was all cut goes; if it was the one showing, nothing of the
                 // group was kept text.
-                if gm.variants[gm.active].content.nodes.is_empty() {
-                    continue;
-                }
+                let kept = !gm.variants[gm.active].content.nodes.is_empty();
                 gm.variants.retain(|v| !v.content.nodes.is_empty());
                 gm.keep_original();
-                gm.active = gm.variants.iter().position(|v| v.id == active).unwrap_or(0);
-                out.push(Node::Group(g));
+                if kept {
+                    gm.active = gm.variants.iter().position(|v| v.id == active).unwrap_or(0);
+                }
+                around_group(&mut out, lifted, kept.then_some(Node::Group(g)));
             }
             n => out.push(n),
         }
