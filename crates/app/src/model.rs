@@ -195,6 +195,27 @@ impl DocModel {
         }
     }
 
+    /// The language the writer chose for this file (dsky-25vo), kept in its `doc` record's `lang`.
+    pub fn lang(&self) -> Option<&'static str> {
+        self.kept.doc_fields.get("lang").and_then(|v| v.as_str()).and_then(prose::code)
+    }
+
+    /// Chooses the file's language, or back to automatic; saved like any edit.
+    pub fn set_lang(&mut self, cx: &mut Context<Self>, code: Option<&str>) {
+        if self.lang() == code.and_then(prose::code) {
+            return;
+        }
+        match code {
+            Some(c) => {
+                self.kept.doc_fields.insert("lang".into(), serde_json::Value::String(c.into()));
+            }
+            None => {
+                self.kept.doc_fields.remove("lang");
+            }
+        }
+        self.changed(cx);
+    }
+
     /// Cuts are never counted.
     pub fn counts(&self, range: Option<Range<usize>>) -> Counts {
         self.counted(range).1

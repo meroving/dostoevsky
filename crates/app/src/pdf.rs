@@ -62,10 +62,7 @@ mod engine {
 
     pub fn render(book: &Book, o: &Options) -> Pdf {
         // The book's language hyphenates, as the page does (hyphen.rs).
-        let lang = book.language.as_deref().and_then(|code| {
-            let primary = code.split(['-', '_']).next().unwrap_or("");
-            prose::Lang::ALL.into_iter().find(|l| l.code().eq_ignore_ascii_case(primary))
-        });
+        let lang = book.language.as_deref().and_then(prose::code);
         let hyphenate = |word: &str| lang.map(|l| crate::hyphen::breaks(word, l).to_vec()).unwrap_or_default();
         let pdf = ::pdf::render(book, o, fonts(), &hyphenate);
         Pdf { pages: pdf.pages(), bytes: pdf.bytes, laid: Some(pdf.laid) }

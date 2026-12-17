@@ -22,7 +22,7 @@ unicode-segmentation = "1"
 # Where a row may end in scripts GPUI's wrapper doesn't know (wrap.rs): UAX #14, as the pdf crate breaks.
 unicode-linebreak = "0.1"
 # Hyphenation off the Mac: TeX's patterns for the languages the app reads (hyphen.rs).
-hypher = { version = "0.1", default-features = false, features = ["alloc", "english", "russian", "german", "french", "spanish", "italian", "portuguese"] }
+hypher = { version = "0.1", default-features = false, features = ["alloc", "english", "russian", "german", "french", "spanish", "italian", "portuguese", "ukrainian", "belarusian", "bulgarian", "serbian", "polish", "czech", "slovak", "slovenian", "croatian", "hungarian", "lithuanian", "estonian", "dutch", "danish", "norwegian", "swedish", "finnish", "catalan", "greek", "turkish"] }
 # Spelling off the Mac: Hunspell dictionaries (pure Rust), read in the encoding they name.
 spellbook = "0.4"
 encoding_rs = "0.8"

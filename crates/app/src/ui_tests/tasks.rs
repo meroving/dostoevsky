@@ -184,7 +184,7 @@ fn a_journal_counts_open_tasks_and_the_total_finds_them() {
     d.file("2020-01-01.md", "- [ ] One\n- [ ] Two\n- [x] Old\n");
     crate::project::write_settings(
         &d.0,
-        &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Off), look: Default::default() },
+        &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Off), language: None, look: Default::default() },
     )
     .unwrap();
     let mut ui = Ui::open_folder(&d.0);
@@ -236,7 +236,7 @@ fn a_cut_task_leaves_the_open_count() {
     d.file("2020-01-01.md", "- [ ] Old\n");
     crate::project::write_settings(
         &d.0,
-        &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Off), look: Default::default() },
+        &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Off), language: None, look: Default::default() },
     )
     .unwrap();
     let mut ui = Ui::open_folder(&d.0);

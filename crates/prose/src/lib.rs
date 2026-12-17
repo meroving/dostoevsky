@@ -14,7 +14,7 @@ mod typing;
 
 pub use ease::{band, ease, stats, syllables, Band, Stats, MIN_WORDS};
 pub use echo::{echoes, plain_tokens, Echo, ECHO_WINDOW};
-pub use lang::{detect, Lang};
+pub use lang::{code, detect, detect_code, front_matter_lang, typing_lang, Lang, CODES};
 pub use passive::{is_passive, reads_passive};
 pub use punct::{comma_splice, spacing, Found as SpacingFound, Spacing};
 pub use sentence::{sentences, Sentence};

@@ -953,7 +953,9 @@ pub struct TextView {
     declined_fix: Option<usize>,
     pending_tidy: Option<PendingTidy>,
     /// The page's language for quotes and capitals, with the text's length when it was read.
-    typing_lang: Cell<Option<(usize, Option<prose::Lang>)>>,
+    typing_lang: Cell<Option<(usize, Option<&'static str>)>>,
+    /// The book's language (dsky-25vo), set by the window; a file's own and its front matter's win.
+    pub book_lang: Option<&'static str>,
     caret_on: bool,
     blink_epoch: Instant,
     caret_slide: Option<CaretSlide>,
@@ -982,7 +984,7 @@ pub struct TextView {
     a11y_value: SharedString,
     cache: RefCell<HashMap<u64, Rc<ShapedLine>>>,
     /// The hyphenation language, with the text length and first-line hash it was read from.
-    text_lang: Option<(usize, u64, Option<prose::Lang>)>,
+    text_lang: Option<(usize, u64, Option<&'static str>)>,
     style_cache: HashMap<u64, LineStyle>,
     /// ⌃⌘↑'s steps: shrink retraces them while the selection is still the last grow's.
     grow_steps: Vec<Range<usize>>,
@@ -1060,6 +1062,7 @@ impl TextView {
             declined_fix: None,
             pending_tidy: None,
             typing_lang: Cell::new(None),
+            book_lang: None,
             caret_on: true,
             blink_epoch: Instant::now(),
             caret_slide: None,
@@ -1418,8 +1421,8 @@ impl TextView {
         let before = self.index.slice(line_start..caret).to_string();
         let prev_line = if line > 0 { self.index.line_str(line - 1).to_string() } else { String::new() };
         let window = self.index.slice(caret.saturating_sub(20_000)..caret).to_string();
-        let lang = self.typing_lang(caret);
-        let input = crate::as_you_type::Input { line: &before, prev_line: &prev_line, window: &window, line_start, caret, lang, smart, caps };
+        let (lang, lone_i) = self.typing_lang(caret, cx);
+        let input = crate::as_you_type::Input { line: &before, prev_line: &prev_line, window: &window, line_start, caret, lang, lone_i, smart, caps };
         let mut fixes = crate::as_you_type::fixes(&input, typed);
         if let Some(fix) = typos.then(|| self.typo_fix(&input, typed, &fixes, cx)).flatten() {
             fixes.push(fix);
@@ -1473,25 +1476,53 @@ impl TextView {
         })
     }
 
-    /// The text's language near the caret, read again only when the page has grown or shrunk
-    /// by enough to change the answer; the UI's while there's too little text to tell.
-    fn typing_lang(&self, caret: usize) -> prose::Lang {
-        self.detected_lang(caret).unwrap_or_else(crate::as_you_type::ui_lang)
+    /// The rules typing follows: the chosen language's, else the text's near the caret (read again
+    /// only when the page has grown or shrunk by enough to change the answer), else the UI's; and
+    /// whether a lone i is English's I.
+    fn typing_lang(&self, caret: usize, cx: &App) -> (prose::Lang, bool) {
+        match self.lang_code(caret, cx) {
+            Some(code) => (prose::typing_lang(code), code == "en"),
+            None => {
+                let ui = crate::as_you_type::ui_lang();
+                (ui, ui == prose::Lang::En)
+            }
+        }
     }
 
-    /// The language of the text round the caret, if it can tell (dictionaries.rs asks too).
-    pub fn caret_lang(&self) -> Option<prose::Lang> {
+    /// The language the page is in (dsky-25vo): chosen (the file's own, its front matter's, the
+    /// book's), else as the text round `caret` reads.
+    pub fn lang_code(&self, caret: usize, cx: &App) -> Option<&'static str> {
+        self.chosen_lang(cx).or_else(|| self.detected_lang(caret))
+    }
+
+    /// What the writer said the page's language is, if anything: the file's own choice, a `lang:`
+    /// in its front matter, the book's.
+    pub fn chosen_lang(&self, cx: &App) -> Option<&'static str> {
+        if self.mode != Mode::Page {
+            return None;
+        }
+        let own = self.model.read(cx).lang();
+        own.or_else(|| prose::front_matter_lang(self.index.slice(0..self.index.len().min(4000)))).or(self.book_lang)
+    }
+
+    /// The language of the text round the caret, if it's one of the seven (dictionaries.rs asks).
+    pub fn caret_lang(&self, cx: &App) -> Option<prose::Lang> {
+        self.lang_code(self.caret(), cx).and_then(prose::Lang::from_code)
+    }
+
+    /// What the text round the caret reads as, chosen or not (Statistics says it beside automatic).
+    pub fn guessed_lang(&self) -> Option<&'static str> {
         self.detected_lang(self.caret())
     }
 
-    fn detected_lang(&self, caret: usize) -> Option<prose::Lang> {
+    fn detected_lang(&self, caret: usize) -> Option<&'static str> {
         let len = self.index.len();
-        let fresh = |(at, lang): (usize, Option<prose::Lang>)| at.abs_diff(len) < if lang.is_some() { 2000 } else { 40 };
+        let fresh = |(at, lang): (usize, Option<&'static str>)| at.abs_diff(len) < if lang.is_some() { 2000 } else { 40 };
         let lang = match self.typing_lang.get().filter(|c| fresh(*c)) {
             Some((_, lang)) => lang,
             None => {
                 let sample = self.index.slice(caret.saturating_sub(8000)..(caret + 8000).min(len));
-                let lang = prose::detect(sample);
+                let lang = prose::detect_code(sample);
                 self.typing_lang.set(Some((len, lang)));
                 lang
             }
@@ -1554,7 +1585,7 @@ impl TextView {
             return None;
         }
         let after = self.index.slice(end..line_end.max(end)).to_string();
-        Some((before, after, self.typing_lang(at), self.prefs(cx).fix_capitals))
+        Some((before, after, self.typing_lang(at, cx).0, self.prefs(cx).fix_capitals))
     }
 
     /// Applies tidying as one undo step of its own; the caret keeps its place in the text.
@@ -3762,7 +3793,10 @@ fn metrics(mode: Mode, p: &Prefs) -> Metrics {
 }
 
 impl TextView {
-    fn text_lang(&mut self) -> Option<prose::Lang> {
+    fn text_lang(&mut self, chosen: Option<&'static str>) -> Option<&'static str> {
+        if chosen.is_some() {
+            return chosen;
+        }
         use std::hash::{Hash, Hasher};
         let n = self.index.len();
         let first = {
@@ -3784,7 +3818,7 @@ impl TextView {
                 break;
             }
         }
-        let lang = prose::detect(&sample);
+        let lang = prose::detect_code(&sample);
         self.text_lang = Some((n, first, lang));
         lang
     }
@@ -3816,10 +3850,12 @@ impl TextView {
             let page = self.mode == Mode::Page;
             (page && p.alignment == Alignment::Justified, page && p.hyphenation, page && p.paragraphs == ParagraphLook::Indented, page && p.hand_headings)
         };
-        let text_lang = if hyphenate || indented { self.text_lang() } else { None };
+        let chosen = self.chosen_lang(cx);
+        let text_lang = if hyphenate || indented { self.text_lang(chosen) } else { None };
         let lang = text_lang.filter(|_| hyphenate);
-        // Russian books indent the first paragraph too; English ones start it flush.
-        let indent_first = text_lang == Some(prose::Lang::Ru);
+        // Russian books indent the first paragraph too, as the other Cyrillic ones do; English
+        // ones start it flush.
+        let indent_first = matches!(text_lang, Some("ru" | "uk" | "be" | "bg" | "sr"));
         let indent_px = (m.font_size * 1.5).round();
         let gaps = self.gaps.clone();
         let hyphen_w = ts.advance(ts.resolve_font(&regular), m.font_size, '-').map(|s| s.width).unwrap_or(char_w);
@@ -4055,7 +4091,7 @@ impl TextView {
             let justify_line = justify && set;
             let line_lang = lang.filter(|_| set);
             let keep = typed_word.clone().filter(|_| line_lang.is_some() && li == caret_line).map(|r| to_sh(r.start)..to_sh(r.end));
-            (justify_line, line_lang.map(|l| l.code()), keep.clone()).hash(&mut key);
+            (justify_line, line_lang, keep.clone()).hash(&mut key);
             let k = key.finish();
             let shaped = if let Some(sh) = cache.get(&k) {
                 sh.clone()

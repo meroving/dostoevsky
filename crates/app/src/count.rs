@@ -38,6 +38,24 @@ pub fn band_label(score: u8) -> &'static str {
     }
 }
 
+/// A language by its own name (Українська, Polski), as Translate lists them.
+pub fn lang_name(code: &str) -> String {
+    ai::translate::Language::by_code(code).map_or_else(|| code.to_string(), |l| l.own.to_string())
+}
+
+/// The languages Statistics offers, each once, the app's seven first (dsky-25vo).
+pub fn lang_choices() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for l in ai::translate::LANGUAGES.iter() {
+        if let Some(c) = prose::code(l.code) {
+            if !out.contains(&c) {
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
 pub fn reading_time(words: usize) -> String {
     if words == 0 { "—".into() } else { tr!("{minutes} min", minutes = words.div_ceil(READING_WPM)) }
 }
@@ -79,6 +97,127 @@ impl Workspace {
 
     pub(crate) fn toggle_count(&mut self, cx: &mut Context<Self>) {
         self.count_open = !self.count_open;
+        self.count_lang = None;
+        cx.notify();
+    }
+
+    /// Statistics' language rows (dsky-25vo): the page's, and in a book or a journal the whole
+    /// one's, each a chip that opens the list below it.
+    fn language_rows(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let page = self.page.read(cx);
+        let own = self.model.read(cx).lang();
+        let front = prose::front_matter_lang(page.index().slice(0..page.index().len().min(4000)));
+        let guessed = page.guessed_lang();
+        let whole = self.project.as_ref().filter(|p| matches!(p.tree.kind, Kind::Book | Kind::Journal) || p.tree.root.join(crate::project::SETTINGS_FILE).exists());
+        let book = whole.map(|p| p.language);
+        let auto = |g: Option<&'static str>| match g {
+            Some(g) => tr!("{language} · automatic", language = lang_name(g)),
+            None => tr!("automatic").to_string(),
+        };
+        let page_value = match (own.or(front), book) {
+            (Some(c), _) => lang_name(c),
+            (None, Some(_)) => tr!("as the whole").to_string(),
+            (None, None) => auto(guessed),
+        };
+        let chip = |id: &'static str, value: String, book: bool, cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .px(px(8.))
+                .py(px(1.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(c(theme::menu_border()))
+                .text_size(px(11.5))
+                .text_color(c(theme::text()))
+                .cursor_pointer()
+                .hover(|d| d.border_color(c(theme::accent())))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.count_lang = if this.count_lang == Some(book) { None } else { Some(book) };
+                    cx.notify();
+                }))
+                .child(format!("{value} ▾"))
+                .test_support()
+                .into_any_element()
+        };
+        let line = |label: String, chip: AnyElement| div().flex().justify_between().items_center().py(px(3.)).child(div().text_color(c(theme::text_2())).child(label)).child(chip).into_any_element();
+        let mut rows = Vec::new();
+        if let Some(b) = book {
+            let whole_label = match self.project_kind() {
+                Some(Kind::Journal) => tr!("journal's language"),
+                Some(Kind::Folder) => tr!("folder's language"),
+                _ => tr!("book's language"),
+            };
+            let value = b.map_or_else(|| auto(guessed), lang_name);
+            rows.push(line(whole_label.to_string(), chip("count-lang-book", value, true, cx)));
+            if self.count_lang == Some(true) {
+                rows.push(self.lang_list(b, tr!("automatic"), true, cx));
+            }
+            let label = match self.project_kind() {
+                Some(Kind::Journal) => tr!("this day"),
+                Some(Kind::Folder) => tr!("this file"),
+                _ => tr!("this chapter"),
+            };
+            rows.push(line(label.to_string(), chip("count-lang", page_value, false, cx)));
+            if self.count_lang == Some(false) {
+                rows.push(self.lang_list(own, tr!("as the whole"), false, cx));
+            }
+        } else {
+            rows.push(line(tr!("language").to_string(), chip("count-lang", page_value, false, cx)));
+            if self.count_lang == Some(false) {
+                rows.push(self.lang_list(own, tr!("automatic"), false, cx));
+            }
+        }
+        rows
+    }
+
+    /// The list a language chip opens: `none` first (automatic, or as the whole), then every
+    /// language by its own name; the current one ticked.
+    fn lang_list(&mut self, current: Option<&'static str>, none: &'static str, book: bool, cx: &mut Context<Self>) -> AnyElement {
+        let item = |i: usize, label: String, on: bool, code: Option<&'static str>, cx: &mut Context<Self>| {
+            div()
+                .id(("lang-pick", i))
+                .flex()
+                .justify_between()
+                .px(px(8.))
+                .py(px(2.))
+                .rounded(px(4.))
+                .cursor_pointer()
+                .text_color(c(theme::text()))
+                .hover(|d| d.bg(c(theme::line())))
+                .when(on, |d| d.bg(c(theme::line())))
+                .on_click(cx.listener(move |this, _, _, cx| this.choose_language(code, book, cx)))
+                .child(label)
+                .when(on, |d| d.child("✓"))
+                .test_support()
+                .into_any_element()
+        };
+        let mut items = vec![item(0, none.to_string(), current.is_none(), None, cx)];
+        for (i, code) in lang_choices().into_iter().enumerate() {
+            items.push(item(i + 1, lang_name(code), current == Some(code), Some(code), cx));
+        }
+        div()
+            .id(if book { "lang-list-book" } else { "lang-list" })
+            .my(px(4.))
+            .max_h(px(180.))
+            .overflow_y_scroll()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(c(theme::menu_border()))
+            .p(px(3.))
+            .children(items)
+            .test_support()
+            .into_any_element()
+    }
+
+    /// A language chosen in Statistics: the page's own (its file keeps it), or the whole project's.
+    pub(crate) fn choose_language(&mut self, code: Option<&'static str>, book: bool, cx: &mut Context<Self>) {
+        self.count_lang = None;
+        if book {
+            self.set_project_language(code, cx);
+        } else {
+            self.model.update(cx, |m, cx| m.set_lang(cx, code));
+        }
+        self.page.update(cx, |p, cx| p.refresh(cx));
         cx.notify();
     }
 
@@ -87,6 +226,7 @@ impl Workspace {
             return None;
         }
         let cols = self.count_columns(cx);
+        let language_rows = self.language_rows(cx);
         let prefs = Prefs::get(cx);
         let shows = prefs.counter_shows;
         let in_project = self.project.is_some();
@@ -176,6 +316,7 @@ impl Workspace {
             )
             .child(table)
             .child(div().h(px(1.)).my(px(9.)).bg(c(theme::menu_sep())))
+            .children(language_rows)
             .child(
                 div()
                     .flex()

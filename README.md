@@ -104,7 +104,10 @@ The counter in the header (words and characters, or the selection's while you ha
 **Statistics**: words, characters, paragraphs, reading time and reading ease.
 Reading ease runs 0–100, higher meaning easier, with one formula per language (Flesch for
 English, Oborneva for Russian, Amstad for German, and so on), the language read from the text
-itself. In a project there are columns for the chapter and the whole book.
+itself. In a project there are columns for the chapter and the whole book. Statistics also says
+which language the page is in and lets you choose one, for the file or the whole book (a chapter
+can differ); a `lang:` line in front matter works too. Quotes, capitals, hyphenation and exports
+follow it.
 
 ## Your page
 

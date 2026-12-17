@@ -28,7 +28,7 @@ fn unchosen_book() -> TempDir {
 }
 
 fn choose(d: &TempDir, kind: Kind, notes: Option<&str>) {
-    crate::project::write_settings(&d.0, &crate::project::Settings { kind, notes: notes.map(String::from), title: None, author: None, date: None, look: Default::default() }).unwrap();
+    crate::project::write_settings(&d.0, &crate::project::Settings { kind, notes: notes.map(String::from), title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
 }
 
 fn path_of(ui: &Ui) -> Option<PathBuf> {
@@ -257,7 +257,7 @@ fn a_journal_opens_on_today_with_its_date() {
 fn journal(name: &str, date: Option<crate::project::DateHeading>) -> TempDir {
     let d = TempDir::new(name);
     d.file("2020-01-01.md", "New year.\n");
-    crate::project::write_settings(&d.0, &crate::project::Settings { kind: Kind::Journal, notes: None, title: None, author: None, date, look: Default::default() }).unwrap();
+    crate::project::write_settings(&d.0, &crate::project::Settings { kind: Kind::Journal, notes: None, title: None, author: None, date, language: None, look: Default::default() }).unwrap();
     d
 }
 

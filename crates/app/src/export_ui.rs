@@ -324,7 +324,7 @@ fn language_of(book: &Book) -> Option<String> {
             break;
         }
     }
-    prose::detect(&sample).map(|l| l.code().to_string())
+    prose::detect_code(&sample).map(String::from)
 }
 
 impl Workspace {
@@ -345,7 +345,8 @@ impl Workspace {
         let m = self.model.read(cx);
         let file_title = m.path.as_deref().map(title_from_name).unwrap_or_default();
         let mut b = Book { chapters: vec![chapter_of(final_of(&m.doc), file_title, None)], ..Default::default() };
-        b.language = language_of(&b);
+        // The language the writer chose for the page (dsky-25vo), else as its text reads.
+        b.language = self.page.read(cx).chosen_lang(cx).map(String::from).or_else(|| language_of(&b));
         b
     }
 
@@ -373,7 +374,7 @@ impl Workspace {
             }
         }
         let mut b = Book { chapters, ..Default::default() };
-        b.language = language_of(&b);
+        b.language = p.language.map(String::from).or_else(|| language_of(&b));
         Some(b)
     }
 
@@ -698,7 +699,7 @@ impl Workspace {
             (Some(root), Some(s)) if s.kind == Kind::Book && crate::project::keeps_settings_file(root, &s) => {
                 let old = crate::project::read_settings(root);
                 if old.as_ref().and_then(|o| o.title.clone()).unwrap_or_default() != title || old.as_ref().and_then(|o| o.author.clone()).unwrap_or_default() != author {
-                    let _ = crate::project::write_settings(root, &crate::project::Settings { kind: s.kind, notes: s.notes, title: Some(title.clone()), author: Some(author.clone()), date: None, look: Default::default() });
+                    let _ = crate::project::write_settings(root, &crate::project::Settings { kind: s.kind, notes: s.notes, title: Some(title.clone()), author: Some(author.clone()), date: None, language: None, look: Default::default() });
                 }
                 m.title = None;
                 m.author = None;

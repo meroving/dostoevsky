@@ -62,6 +62,8 @@ pub struct Workspace {
     /// Off the Mac, the menus drawn in the header.
     pub(crate) menu_bar: crate::menu_bar::MenuBar,
     pub(crate) count_open: bool,
+    /// Statistics' language list, open for the page (`Some(false)`) or the book (`Some(true)`).
+    pub(crate) count_lang: Option<bool>,
     /// Since when text has been held over the closed Overflow's button (it springs open).
     pub(crate) spring: Option<std::time::Instant>,
     saved_at: Option<Instant>,
@@ -187,6 +189,7 @@ impl Workspace {
             menu_rows: Default::default(),
             menu_bar: crate::menu_bar::MenuBar::new(cx),
             count_open: false,
+            count_lang: None,
             spring: None,
             saved_at: None,
             overlay: Default::default(),
@@ -1922,7 +1925,7 @@ impl Render for Workspace {
         let update_line = update_line.or_else(|| (status.is_none() && !self.typing).then(|| crate::desktop_entry::offer::line(cx)).flatten());
         // Linux: the page's language has no spelling dictionary (said once per language).
         let update_line = update_line
-            .or_else(|| (status.is_none() && !self.typing).then(|| crate::dictionaries::line(self.page.read(cx).caret_lang(), cx.entity().downgrade(), cx)).flatten());
+            .or_else(|| (status.is_none() && !self.typing).then(|| crate::dictionaries::line(self.page.read(cx).caret_lang(cx), cx.entity().downgrade(), cx)).flatten());
 
         let mut ctx = KeyContext::new_with_defaults();
         ctx.add("Workspace");

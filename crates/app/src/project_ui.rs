@@ -184,6 +184,8 @@ pub struct ProjectWindow {
     pub look: theme::Look,
     /// Its own page and writing settings (dsky-w8tl): what it leaves out follows Preferences.
     pub page: crate::prefs::PageOwn,
+    /// Its language (dsky-25vo), from `.dostoevsky`; a chapter's own wins.
+    pub language: Option<&'static str>,
     pub open: bool,
     pub focus: FocusHandle,
     pub parked: HashMap<PathBuf, Parked>,
@@ -566,9 +568,11 @@ impl Workspace {
     /// The menus and the page learn what the project is and how it looks now.
     pub(crate) fn publish_project(&mut self, cx: &mut Context<Self>) {
         let own = self.project_page();
+        let language = self.project.as_ref().and_then(|p| p.language);
         self.page.update(cx, |v, cx| {
-            if v.own != own {
+            if v.own != own || v.book_lang != language {
                 v.own = own.clone();
+                v.book_lang = language;
                 cx.notify();
             }
         });
@@ -637,6 +641,7 @@ impl Workspace {
             tree,
             look: project::look(&root),
             page: project::page(&root),
+            language: project::language(&root),
             open: !memory.panel_closed,
             focus: cx.focus_handle(),
             parked: HashMap::new(),
@@ -723,6 +728,28 @@ impl Workspace {
             p.tree = project::scan_as(&root, Some(project::Settings { look: Default::default(), ..s }));
         }
         self.remember_project();
+        self.publish_project(cx);
+        cx.notify();
+        true
+    }
+
+    /// The book's language (dsky-25vo), or back to automatic: a `language` line in `.dostoevsky`.
+    pub(crate) fn set_project_language(&mut self, code: Option<&'static str>, cx: &mut Context<Self>) -> bool {
+        let Some(p) = &self.project else { return false };
+        if p.language == code {
+            return true;
+        }
+        let root = p.tree.root.clone();
+        let s = project::Settings { language: Some(code.unwrap_or("").to_string()), ..p.tree.settings() };
+        if !project::keeps_settings_file(&root, &s) {
+            return false;
+        }
+        if let Err(e) = project::write_settings(&root, &s) {
+            self.flash_status(tr!("Couldn't save the project’s settings: {error}", error = e), cx);
+            return false;
+        }
+        let Some(p) = &mut self.project else { return false };
+        p.language = code;
         self.publish_project(cx);
         cx.notify();
         true
@@ -882,9 +909,11 @@ impl Workspace {
         let in_file = p.tree.root.join(project::SETTINGS_FILE).exists();
         let look = if in_file { project::look(&p.tree.root) } else { p.look.clone() };
         let page = if in_file { project::page(&p.tree.root) } else { p.page.clone() };
-        if look != p.look || page != p.page {
+        let language = if in_file { project::language(&p.tree.root) } else { p.language };
+        if look != p.look || page != p.page || language != p.language {
             p.look = look;
             p.page = page;
+            p.language = language;
             self.publish_project(cx);
             cx.notify();
         }
@@ -1394,7 +1423,7 @@ impl Workspace {
     fn start_with(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.project_root().map(Path::to_path_buf) else { return };
         let notes = self.project.as_ref().and_then(|p| p.tree.settings().notes);
-        if !self.apply_settings(project::Settings { kind, notes, title: None, author: None, date: None, look: Default::default() }, cx) {
+        if !self.apply_settings(project::Settings { kind, notes, title: None, author: None, date: None, language: None, look: Default::default() }, cx) {
             return;
         }
         if kind == Kind::Journal {
@@ -1420,7 +1449,7 @@ impl Workspace {
         let dir = match &p.tree.notes_dir {
             Some(d) => d.clone(),
             None => {
-                let s = project::Settings { kind: p.tree.kind, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() };
+                let s = project::Settings { kind: p.tree.kind, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() };
                 if !self.apply_settings(s, cx) {
                     return;
                 }

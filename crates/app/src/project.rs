@@ -202,6 +202,9 @@ pub struct Settings {
     /// As Export sets them; kept here so they travel with the folder.
     pub title: Option<String>,
     pub author: Option<String>,
+    /// The book's language (dsky-25vo), a code; a chapter's own wins. `None` keeps what the file
+    /// says, `Some("")` clears it, as with a title.
+    pub language: Option<String>,
     /// A journal's; `None` keeps what the file says, and a file that says nothing means the default.
     pub date: Option<DateHeading>,
     /// The project's own look (dsky-m2x6, dsky-ade6).
@@ -279,6 +282,9 @@ impl Settings {
         if let Some(a) = self.author.as_deref().filter(|a| !a.trim().is_empty()) {
             out.push_str(&format!("author = \"{}\"\n", quote(a.trim())));
         }
+        if let Some(l) = self.language.as_deref().and_then(prose::code) {
+            out.push_str(&format!("language = \"{l}\"\n"));
+        }
         if let Some(d) = self.date {
             out.push_str(&format!("date = \"{}\"\n", d.key()));
         }
@@ -299,6 +305,7 @@ impl Settings {
         let mut kind = None;
         let mut notes = None;
         let (mut title, mut author, mut date, mut look) = (None, None, None, LookLines::default());
+        let mut language = None;
         let mut page = crate::prefs::PageOwn::default();
         for line in text.lines() {
             let line = line.trim();
@@ -314,6 +321,7 @@ impl Settings {
                 "notes" => notes = Some(value).filter(|v| safe_relative(v)),
                 "title" => title = Some(value).filter(|v| !v.trim().is_empty()),
                 "author" => author = Some(value).filter(|v| !v.trim().is_empty()),
+                "language" => language = prose::code(&value).map(String::from),
                 "date" => date = DateHeading::from_key(&value),
                 "theme" => look.theme = Some(value),
                 "editing_theme" => look.editing_theme = Some(value),
@@ -324,7 +332,7 @@ impl Settings {
             }
         }
         look.page = Some(page);
-        Some(Settings { kind: kind?, notes, title, author, date, look: look.kept() })
+        Some(Settings { kind: kind?, notes, title, author, date, language, look: look.kept() })
     }
 }
 
@@ -357,6 +365,11 @@ pub fn page(root: &Path) -> crate::prefs::PageOwn {
     }
 }
 
+/// The language `.dostoevsky` gives the book (dsky-25vo).
+pub fn language(root: &Path) -> Option<&'static str> {
+    read_settings(root).and_then(|s| s.language).as_deref().and_then(prose::code)
+}
+
 /// What a journal at `root` starts a new day with.
 pub fn date_heading(root: &Path) -> DateHeading {
     read_settings(root).and_then(|s| s.date).unwrap_or_default()
@@ -374,6 +387,7 @@ pub fn write_settings(root: &Path, s: &Settings) -> io::Result<()> {
     if let Some(old) = read_settings(root) {
         s.title = s.title.or(old.title);
         s.author = s.author.or(old.author);
+        s.language = s.language.or(old.language);
         s.date = s.date.or(old.date);
         s.look = s.look.or(old.look);
     }
@@ -497,14 +511,14 @@ pub fn notes_candidates(root: &Path, kind: Kind) -> Vec<String> {
     if kind == Kind::Folder {
         return all;
     }
-    let tree = scan_as(root, Some(Settings { kind, notes: None, title: None, author: None, date: None, look: Default::default() }));
+    let tree = scan_as(root, Some(Settings { kind, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
     all.into_iter().filter(|f| !tree.in_order().any(|e| e.path.starts_with(root.join(f)))).collect()
 }
 
 /// The notes folder `kind` would pick from the names, for a folder turning into a book or
 /// journal (a plain folder has none to carry over).
 pub fn notes_guess(root: &Path, kind: Kind) -> Option<String> {
-    let tree = scan_as(root, Some(Settings { kind: Kind::Folder, notes: None, title: None, author: None, date: None, look: Default::default() }));
+    let tree = scan_as(root, Some(Settings { kind: Kind::Folder, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
     let entries: Vec<Entry> = tree.main.into_iter().flat_map(|g| g.entries).collect();
     guess_notes(root, &entries, kind)
 }
@@ -602,7 +616,7 @@ fn chapter_order(a: &Entry, b: &Entry) -> Ordering {
 pub fn chosen_settings(root: &Path) -> Option<Settings> {
     read_settings(root).or_else(|| {
         let m = files::project_memory(root);
-        Some(Settings { kind: Kind::from_key(m.kind.as_deref()?)?, notes: m.notes.filter(|n| safe_relative(n)), title: None, author: None, date: None, look: Default::default() })
+        Some(Settings { kind: Kind::from_key(m.kind.as_deref()?)?, notes: m.notes.filter(|n| safe_relative(n)), title: None, author: None, date: None, language: None, look: Default::default() })
     })
 }
 
@@ -741,7 +755,7 @@ impl Tree {
 
     pub fn settings(&self) -> Settings {
         let notes = self.notes_dir.as_ref().and_then(|d| d.strip_prefix(&self.root).ok()).map(|r| r.to_string_lossy().into_owned());
-        Settings { kind: self.kind, notes, title: None, author: None, date: None, look: Default::default() }
+        Settings { kind: self.kind, notes, title: None, author: None, date: None, language: None, look: Default::default() }
     }
 
     pub fn holds(&self, path: &Path) -> bool {
@@ -1067,7 +1081,7 @@ mod tests {
     #[test]
     fn the_choice_in_the_folder_wins_over_the_names() {
         let d = Dir::new("chosen").with(&["01-a.md", "02-b.md", "notes/people.md", "plans/outline.md", "loose.md"]);
-        write_settings(&d.0, &Settings { kind: Kind::Folder, notes: Some("plans".into()), title: None, author: None, date: None, look: Default::default() }).unwrap();
+        write_settings(&d.0, &Settings { kind: Kind::Folder, notes: Some("plans".into()), title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
         let t = scan(&d.0);
         assert!(t.chosen);
         assert_eq!(t.kind, Kind::Folder);
@@ -1082,46 +1096,46 @@ mod tests {
     #[test]
     fn a_chosen_book_lists_strays_after_the_chapters() {
         let d = Dir::new("strays").with(&["01-a.md", "part-2/01-b.md", "part-2/outline.md", "people.md", "notes/places.md"]);
-        let t = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() }));
         assert_eq!(t.loose.iter().map(|e| e.label.as_str()).collect::<Vec<_>>(), ["part 2 / outline", "people"]);
         assert_eq!(labels(&t.notes[0]), ["places"]);
         assert_eq!(t.in_order().count(), 2);
-        let no_notes = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }));
+        let no_notes = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
         assert!(no_notes.notes.is_empty());
         assert_eq!(no_notes.loose.len(), 3);
     }
 
     #[test]
     fn settings_read_back_and_shrug_off_junk() {
-        let s = Settings { kind: Kind::Journal, notes: Some("my \"notes\"".into()), title: None, author: None, date: None, look: Default::default() };
+        let s = Settings { kind: Kind::Journal, notes: Some("my \"notes\"".into()), title: None, author: None, date: None, language: None, look: Default::default() };
         assert_eq!(Settings::parse(&s.to_text()), Some(s));
-        assert_eq!(Settings::parse("kind = book"), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }));
+        assert_eq!(Settings::parse("kind = book"), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
         assert_eq!(Settings::parse("# nothing\nnotes = \"x\""), None);
         assert_eq!(Settings::parse("kind = \"novel\""), None);
-        assert_eq!(Settings::parse("kind=\"Book\"\nnotes = \"../elsewhere\"\ncolour = \"red\""), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }));
-        assert_eq!(Settings::parse("kind = \"book\"\nnotes = \".git\""), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }));
+        assert_eq!(Settings::parse("kind=\"Book\"\nnotes = \"../elsewhere\"\ncolour = \"red\""), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
+        assert_eq!(Settings::parse("kind = \"book\"\nnotes = \".git\""), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
     }
 
     #[test]
     fn only_books_and_journals_write_into_the_folder() {
         let d = Dir::new("keeps");
-        let folder = Settings { kind: Kind::Folder, notes: None, title: None, author: None, date: None, look: Default::default() };
+        let folder = Settings { kind: Kind::Folder, notes: None, title: None, author: None, date: None, language: None, look: Default::default() };
         assert!(!keeps_settings_file(&d.0, &folder));
-        assert!(keeps_settings_file(&d.0, &Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }));
-        write_settings(&d.0, &Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }).unwrap();
+        assert!(keeps_settings_file(&d.0, &Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
+        write_settings(&d.0, &Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
         assert!(keeps_settings_file(&d.0, &folder), "once there, the file is kept up to date");
     }
 
     #[test]
     fn title_and_author_live_in_the_settings_file_and_survive_a_type_change() {
         let d = Dir::new("titled");
-        let s = Settings { kind: Kind::Book, notes: None, title: Some("Crime and \"Punishment\"".into()), author: Some("Fyodor Dostoevsky".into()), date: None, look: Default::default() };
+        let s = Settings { kind: Kind::Book, notes: None, title: Some("Crime and \"Punishment\"".into()), author: Some("Fyodor Dostoevsky".into()), date: None, language: None, look: Default::default() };
         write_settings(&d.0, &s).unwrap();
         assert_eq!(read_settings(&d.0), Some(s.clone()));
-        write_settings(&d.0, &Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() }).unwrap();
+        write_settings(&d.0, &Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
         let back = read_settings(&d.0).unwrap();
         assert_eq!((back.title.as_deref(), back.author.as_deref(), back.notes.as_deref()), (Some("Crime and \"Punishment\""), Some("Fyodor Dostoevsky"), Some("notes")));
-        write_settings(&d.0, &Settings { kind: Kind::Book, notes: None, title: Some(String::new()), author: None, date: None, look: Default::default() }).unwrap();
+        write_settings(&d.0, &Settings { kind: Kind::Book, notes: None, title: Some(String::new()), author: None, date: None, language: None, look: Default::default() }).unwrap();
         assert_eq!(read_settings(&d.0).unwrap().title, None);
     }
 
@@ -1130,7 +1144,7 @@ mod tests {
     fn a_theme_of_its_own_is_kept_like_a_title() {
         let d = Dir::new("themed");
         let theme = |root: &Path| look(root).writing;
-        let mut s = Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, look: LookLines { theme: Some("Manuscript".into()), ..Default::default() } };
+        let mut s = Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: LookLines { theme: Some("Manuscript".into()), ..Default::default() } };
         write_settings(&d.0, &s).unwrap();
         assert_eq!(read_settings(&d.0), Some(s.clone()), "the line reads back");
         assert_eq!(theme(&d.0).as_deref(), Some("Manuscript"));
@@ -1141,7 +1155,7 @@ mod tests {
         s.look.theme = Some(String::new());
         write_settings(&d.0, &s).unwrap();
         assert_eq!(theme(&d.0), None, "an empty one clears it");
-        assert_eq!(Settings::parse("kind = \"book\"\ntheme = \"  \"\ncolorscheme = \"x\""), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }));
+        assert_eq!(Settings::parse("kind = \"book\"\ntheme = \"  \"\ncolorscheme = \"x\""), Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
         // A plain folder keeps it on this computer, as its type, and its folder stays untouched.
         let f = Dir::new("themed-folder");
         files::save_project_memory(&f.0, &files::ProjectMemory { theme: Some("aurora".into()), ..Default::default() });
@@ -1155,7 +1169,7 @@ mod tests {
         use crate::prefs::{Alignment, PageOwn};
         let d = Dir::new("paged");
         let own = PageOwn { font_size: Some(21.), alignment: Some(Alignment::Justified), private_mode: Some(true), ..PageOwn::default() };
-        let mut s = Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: LookLines { theme: Some("manuscript".into()), page: Some(own.clone()), ..Default::default() } };
+        let mut s = Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: LookLines { theme: Some("manuscript".into()), page: Some(own.clone()), ..Default::default() } };
         write_settings(&d.0, &s).unwrap();
         let text = std::fs::read_to_string(d.0.join(SETTINGS_FILE)).unwrap();
         assert!(text.contains("theme = \"manuscript\"\nfont_size = \"21.0\"\nalignment = \"justified\"\nprivate_mode = \"true\""), "{text}");
@@ -1179,7 +1193,7 @@ mod tests {
         use crate::prefs::Appearance;
         let d = Dir::new("looked");
         let lines = |theme: &str, editing: &str, appearance: &str| LookLines { theme: Some(theme.into()), editing_theme: Some(editing.into()), appearance: Some(appearance.into()), page: None };
-        let mut s = Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: None, look: lines("aurora", "manuscript", "light") };
+        let mut s = Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: None, language: None, look: lines("aurora", "manuscript", "light") };
         write_settings(&d.0, &s).unwrap();
         let text = std::fs::read_to_string(d.0.join(SETTINGS_FILE)).unwrap();
         assert!(text.contains("theme = \"aurora\"\nediting_theme = \"manuscript\"\nappearance = \"light\""), "{text}");
@@ -1224,14 +1238,14 @@ mod tests {
     fn the_date_form_lives_in_the_settings_file_and_survives_other_changes() {
         let d = Dir::new("dated");
         assert_eq!(date_heading(&d.0), DateHeading::Long, "the default, with no file");
-        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: None, look: Default::default() }).unwrap();
+        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
         assert_eq!(date_heading(&d.0), DateHeading::Long, "the default, with a file that says nothing");
         assert!(!fs::read_to_string(d.0.join(SETTINGS_FILE)).unwrap().contains("date"));
-        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Iso), look: Default::default() }).unwrap();
+        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Iso), language: None, look: Default::default() }).unwrap();
         assert!(fs::read_to_string(d.0.join(SETTINGS_FILE)).unwrap().contains("date = \"iso\""));
-        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() }).unwrap();
+        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
         assert_eq!(date_heading(&d.0), DateHeading::Iso);
-        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Off), look: Default::default() }).unwrap();
+        write_settings(&d.0, &Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: Some(DateHeading::Off), language: None, look: Default::default() }).unwrap();
         assert_eq!(date_heading(&d.0), DateHeading::Off);
         assert_eq!(Settings::parse("kind = journal\ndate = \"Short\"").and_then(|s| s.date), Some(DateHeading::Short));
         assert_eq!(Settings::parse("kind = journal\ndate = \"%Y\"").and_then(|s| s.date), None);
@@ -1261,7 +1275,7 @@ mod tests {
     #[test]
     fn move_to_notes_leaves_the_number_behind() {
         let d = Dir::new("to-notes").with(&["01-a.md", "02-the-visit.md", "people.md", "notes/people.md"]);
-        let t = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() }));
         let n = d.0.join("notes");
         assert_eq!(plan_to_notes(&t, &d.0.join("02-the-visit.md"), &n).to, n.join("the-visit.md"));
         assert_eq!(plan_to_notes(&t, &d.0.join("people.md"), &n).to, n.join("people-2.md"));
@@ -1273,24 +1287,24 @@ mod tests {
     #[test]
     fn add_to_the_book_takes_the_next_number_in_the_last_part() {
         let d = Dir::new("to-book").with(&["part-1/01-a.md", "part-2/001-b.md", "part-2/007-c.md", "people.md", "notes/03-old.md"]);
-        let t = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&d.0, Some(Settings { kind: Kind::Book, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() }));
         assert_eq!(plan_to_list(&t, &d.0.join("people.md")).to, d.0.join("part-2/008-people.md"));
         assert_eq!(plan_to_list(&t, &d.0.join("notes/03-old.md")).to, d.0.join("part-2/008-old.md"));
         let empty = Dir::new("to-book-empty").with(&["people.md"]);
-        let t = scan_as(&empty.0, Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&empty.0, Some(Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
         assert_eq!(plan_to_list(&t, &empty.0.join("people.md")).to, empty.0.join("01-people.md"));
     }
 
     #[test]
     fn add_to_the_journal_dates_a_file_by_when_it_changed() {
         let d = Dir::new("to-journal").with(&["2026/2026-11-01.md", "ideas.md", "notes/2026-10-02.md"]);
-        let t = scan_as(&d.0, Some(Settings { kind: Kind::Journal, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&d.0, Some(Settings { kind: Kind::Journal, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() }));
         let to = plan_to_list(&t, &d.0.join("ideas.md")).to;
         let name = to.file_name().unwrap().to_string_lossy().into_owned();
         assert!(parse_day(&name[..10]).is_some() && name.ends_with(" ideas.md"), "{name}");
         assert_eq!(plan_to_list(&t, &d.0.join("notes/2026-10-02.md")).to, d.0.join("2026/2026-10-02.md"));
         let f = Dir::new("to-folder").with(&["a.md", "notes/b.md"]);
-        let t = scan_as(&f.0, Some(Settings { kind: Kind::Folder, notes: Some("notes".into()), title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&f.0, Some(Settings { kind: Kind::Folder, notes: Some("notes".into()), title: None, author: None, date: None, language: None, look: Default::default() }));
         assert_eq!(plan_to_list(&t, &f.0.join("notes/b.md")).to, f.0.join("b.md"));
     }
 
@@ -1298,7 +1312,7 @@ mod tests {
     fn a_new_journal_with_year_folders_starts_in_this_years() {
         let d = Dir::new("years-new");
         fs::create_dir_all(d.0.join("2026")).unwrap();
-        let t = scan_as(&d.0, Some(Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&d.0, Some(Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
         assert_eq!(t.today_path(Day { year: 2026, month: 11, day: 5 }), d.0.join("2026/2026-11-05.md"));
     }
 
@@ -1471,7 +1485,7 @@ mod tests {
     #[test]
     fn in_a_plain_folder_the_whole_name_is_yours_to_change() {
         let d = Dir::new("rename-f").with(&["01-intro.md", "2026-11-01 walk.md", "letter.md"]);
-        let t = scan_as(&d.0, Some(Settings { kind: Kind::Folder, notes: None, title: None, author: None, date: None, look: Default::default() }));
+        let t = scan_as(&d.0, Some(Settings { kind: Kind::Folder, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }));
         assert_eq!(t.kind, Kind::Folder);
         assert_eq!(renamed(&t, &d.0.join("01-intro.md"), "intro"), d.0.join("intro.md"));
         assert_eq!(renamed(&t, &d.0.join("01-intro.md"), "02-intro"), d.0.join("02-intro.md"));

@@ -1663,7 +1663,7 @@ impl PageSample {
             .ok()
             .and_then(|mut v| v.pop())
             .unwrap_or_default();
-        let breaks = move |w: &str| lang.map_or_else(|| Rc::from(Vec::<usize>::new()), |l| crate::hyphen::breaks(w, l));
+        let breaks = move |w: &str| lang.map_or_else(|| Rc::from(Vec::<usize>::new()), |l| crate::hyphen::breaks(w, l.code()));
         let hyphens = body.then_some(crate::wrap::Hyphens { breaks: &breaks, width: hyphen_w, keep: None });
         let hyphenated = crate::wrap::rewrap(&mut wrapped, wrap, hyphens.as_ref(), indent);
         if body && p.alignment == Alignment::Justified {

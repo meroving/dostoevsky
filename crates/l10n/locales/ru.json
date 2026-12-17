@@ -1520,6 +1520,12 @@
   "Ukrainian": "украинский",
   "Vietnamese": "вьетнамский",
   "language": "язык",
+  "book's language": "язык книги",
+  "journal's language": "язык дневника",
+  "folder's language": "язык папки",
+  "automatic": "автоматически",
+  "{language} · automatic": "{language} · автоматически",
+  "as the whole": "общий",
   "translation": "перевод",
   "translations": "переводы",
   "{n} already in {language}": [

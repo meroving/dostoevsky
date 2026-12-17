@@ -371,7 +371,7 @@ impl FirstOpen {
     }
 
     fn settings(&self) -> Settings {
-        Settings { kind: self.kind, notes: self.notes.clone(), title: None, author: None, date: None, look: Default::default() }
+        Settings { kind: self.kind, notes: self.notes.clone(), title: None, author: None, date: None, language: None, look: Default::default() }
     }
 
     fn reason(&self) -> String {
@@ -717,7 +717,7 @@ impl Workspace {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let Some(root) = this.project_root().map(Path::to_path_buf) else { return };
                         let notes = notes.clone().or_else(|| project::notes_guess(&root, k));
-                        this.apply_settings(Settings { kind: k, notes, title: None, author: None, date: None, look: Default::default() }, cx);
+                        this.apply_settings(Settings { kind: k, notes, title: None, author: None, date: None, language: None, look: Default::default() }, cx);
                     }))
                     .child(kind_title(k))
                     .test_support()
@@ -733,14 +733,14 @@ impl Workspace {
                 let pick = n.clone();
                 chip(("settings-notes", i), on, shown)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.apply_settings(Settings { kind, notes: Some(pick.clone()), title: None, author: None, date: None, look: Default::default() }, cx);
+                        this.apply_settings(Settings { kind, notes: Some(pick.clone()), title: None, author: None, date: None, language: None, look: Default::default() }, cx);
                     }))
                     .test_support()
             }))
             .child(
                 chip(("settings-notes", 99), s.notes.is_none(), tr!("none"))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.apply_settings(Settings { kind, notes: None, title: None, author: None, date: None, look: Default::default() }, cx);
+                        this.apply_settings(Settings { kind, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }, cx);
                     }))
                     .test_support(),
             );
@@ -753,7 +753,7 @@ impl Workspace {
                 let notes = notes.clone();
                 chip(("settings-date", i), d == on, today.heading(d).unwrap_or_else(|| l10n::trc!("date heading", "none").into()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.apply_settings(Settings { kind, notes: notes.clone(), title: None, author: None, date: Some(d), look: Default::default() }, cx);
+                        this.apply_settings(Settings { kind, notes: notes.clone(), title: None, author: None, date: Some(d), language: None, look: Default::default() }, cx);
                     }))
                     .test_support()
             }))
@@ -928,7 +928,7 @@ impl Workspace {
             let n = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             return Err(Error::other(tr!("There’s already a folder called “{name}” there", name = n)));
         }
-        let s = Settings { kind, notes: notes.then(|| "notes".to_string()), title: None, author: None, date: None, look: Default::default() };
+        let s = Settings { kind, notes: notes.then(|| "notes".to_string()), title: None, author: None, date: None, language: None, look: Default::default() };
         let made = (|| -> std::io::Result<()> {
             std::fs::create_dir_all(root)?;
             if notes {

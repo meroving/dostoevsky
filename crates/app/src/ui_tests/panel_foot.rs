@@ -7,7 +7,7 @@ fn book() -> TempDir {
     let d = TempDir::new("foot-book");
     d.file("01-the-garret.md", "# The Garret\n\nOn an exceptionally hot evening.\n");
     d.file("02-marmeladov.md", "# Marmeladov\n\nRaskolnikov was not used to crowds.\n");
-    crate::project::write_settings(&d.0, &crate::project::Settings { kind: crate::project::Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }).unwrap();
+    crate::project::write_settings(&d.0, &crate::project::Settings { kind: crate::project::Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
     d
 }
 

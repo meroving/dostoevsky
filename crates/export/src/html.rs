@@ -17,10 +17,11 @@ pub fn fragment(book: &Book, titles: ChapterTitles) -> String {
 }
 
 pub fn page(book: &Book, o: &Options) -> String {
-    let lang = book.language.as_deref().unwrap_or("en");
+    // No lang when nothing could tell: a wrong one misleads screen readers and hyphenation.
+    let lang = book.language.as_deref().map(|l| format!(" lang=\"{}\"", esc(l))).unwrap_or_default();
     let mut out = String::new();
     out.push_str(&format!(
-        "<!DOCTYPE html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n<title>{}</title>\n",
+        "<!DOCTYPE html>\n<html{lang}>\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n<title>{}</title>\n",
         esc(if book.title.trim().is_empty() { "Untitled" } else { book.title.trim() })
     ));
     if !book.author.trim().is_empty() {
@@ -220,6 +221,8 @@ mod tests {
         assert!(h.contains("text-align: justify; hyphens: auto"));
         assert!(h.contains("<p class=\"first\">Text.</p>"));
         assert!(h.contains("<title>Crime</title>"));
+        b.language = None;
+        assert!(page(&b, &o).contains("<html>\n"), "no language rather than a wrong one");
     }
 
     #[test]

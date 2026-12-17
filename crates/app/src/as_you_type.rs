@@ -26,6 +26,8 @@ pub struct Input<'a> {
     pub line_start: usize,
     pub caret: usize,
     pub lang: Lang,
+    /// A lone i is English's I: the page is in English, not only typed by its rules.
+    pub lone_i: bool,
     pub smart: bool,
     pub caps: bool,
 }
@@ -77,7 +79,7 @@ pub fn fixes(i: &Input, typed: char) -> Vec<Fix> {
         } else if ends_word(typed) {
             let word = last_word(prior);
             let n = word.chars().count();
-            if let Some(fixed) = prose::fix_double_capitals(word).or_else(|| prose::capitalise_i(word, i.lang)) {
+            if let Some(fixed) = prose::fix_double_capitals(word).or_else(|| prose::capitalise_i(word, i.lang).filter(|_| i.lone_i)) {
                 out.push(fix(caret - 1 - n..caret - 1, &fixed));
             }
         }
@@ -154,7 +156,7 @@ mod tests {
         for c in keys.chars() {
             line.push(c);
             let caret = line.chars().count();
-            let input = Input { line: &line, prev_line: prev, window: &line, line_start: 0, caret, lang, smart: true, caps: true };
+            let input = Input { line: &line, prev_line: prev, window: &line, line_start: 0, caret, lang, lone_i: true, smart: true, caps: true };
             for Fix { range, text } in fixes(&input, c) {
                 let chars: Vec<char> = line.chars().collect();
                 line = chars[..range.start].iter().chain(text.chars().collect::<Vec<_>>().iter()).chain(chars[range.end..].iter()).collect();
@@ -195,7 +197,7 @@ mod tests {
     fn code_and_addresses_are_left_alone() {
         let lang = Lang::En;
         let line = "see `x -";
-        let input = Input { line: &format!("{line}>"), prev_line: "", window: &format!("{line}>"), line_start: 0, caret: 9, lang, smart: true, caps: true };
+        let input = Input { line: &format!("{line}>"), prev_line: "", window: &format!("{line}>"), line_start: 0, caret: 9, lang, lone_i: true, smart: true, caps: true };
         assert!(fixes(&input, '>').is_empty());
         assert_eq!(typed(lang, "", "Go to www.example.com... now"), "Go to www.example.com... now");
     }
@@ -204,7 +206,7 @@ mod tests {
     fn the_word_a_key_ends() {
         use super::ended_word;
         let at = |line: &str| {
-            let input = Input { line, prev_line: "", window: line, line_start: 0, caret: line.chars().count(), lang: Lang::En, smart: true, caps: true };
+            let input = Input { line, prev_line: "", window: line, line_start: 0, caret: line.chars().count(), lang: Lang::En, lone_i: true, smart: true, caps: true };
             ended_word(&input, line.chars().next_back().unwrap())
         };
         assert_eq!(at("walked to teh "), Some((10..13, "teh".into(), false)));
@@ -219,7 +221,7 @@ mod tests {
 
     #[test]
     fn switched_off() {
-        let input = |smart, caps| Input { line: "So i\"", prev_line: "", window: "So i\"", line_start: 0, caret: 5, lang: Lang::En, smart, caps };
+        let input = |smart, caps| Input { line: "So i\"", prev_line: "", window: "So i\"", line_start: 0, caret: 5, lang: Lang::En, lone_i: true, smart, caps };
         assert_eq!(fixes(&input(false, false), '"'), vec![]);
         assert_eq!(fixes(&input(true, false), '"').len(), 1, "the quote only");
         assert_eq!(fixes(&input(false, true), '"').len(), 1, "the I only");

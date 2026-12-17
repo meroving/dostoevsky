@@ -141,7 +141,9 @@ Notes can contain groups (a cut keeps them, PRD CUT-12); older files can have gh
 
 Document-level UI state: `layer` (bool: alternatives layer on or off), and later others such as `scroll`. All fields are optional.
 
-*(impl)* `layer` defaults to `false` (documents open for writing). The record is written only when the layer is on or the record has unknown fields, and never on its own: a document with nothing else to save stays plain Markdown (FILE-2), so the layer setting of such a document isn't saved.
+*(impl)* `lang` (string, a language code such as `"uk"` or `"pt"`) is the document's language as the writer chose it in Statistics (dsky-25vo); absent, the app reads the language from a `lang:` line in YAML front matter, then the project's `language` line in `.dostoevsky`, then the text itself. It steers typing (quotes, capitals), hyphenation and the language exports declare. Older readers keep it as an unknown field.
+
+*(impl)* `layer` defaults to `false` (documents open for writing). The record is written only when the layer is on, a language is chosen or the record has unknown fields. The layer alone never makes one: a document with nothing else to save stays plain Markdown (FILE-2), so the layer setting of such a document isn't saved. A chosen language does, since the writer asked for it to be kept.
 
 ### 4.6 Cuts
 

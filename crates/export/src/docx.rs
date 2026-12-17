@@ -7,17 +7,40 @@ use crate::{esc, Book, Options};
 
 const W_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
 
-/// The language tag Word wants (`ru` → `ru-RU`), so it hyphenates and spell-checks in it.
-fn word_lang(code: Option<&str>) -> &'static str {
-    match code.unwrap_or("en") {
-        "ru" => "ru-RU",
-        "de" => "de-DE",
-        "fr" => "fr-FR",
-        "es" => "es-ES",
-        "it" => "it-IT",
-        "pt" => "pt-BR",
-        _ => "en-US",
+/// The language tag Word wants (`ru` → `ru-RU`), so it hyphenates and spell-checks in it; a tag
+/// that names its region already is kept.
+fn word_lang(code: Option<&str>) -> String {
+    let code = code.unwrap_or("en");
+    if code.contains('-') {
+        return code.to_string();
     }
+    let region = match code {
+        "en" => "US",
+        "pt" => "BR",
+        "uk" => "UA",
+        "be" => "BY",
+        "cs" => "CZ",
+        "da" => "DK",
+        "nb" => "NO",
+        "sv" => "SE",
+        "el" => "GR",
+        "he" => "IL",
+        "ar" => "SA",
+        "hy" => "AM",
+        "ka" => "GE",
+        "hi" => "IN",
+        "ja" => "JP",
+        "ko" => "KR",
+        "zh" => "CN",
+        "sl" => "SI",
+        "et" => "EE",
+        "ca" => "ES",
+        "vi" => "VN",
+        "sr" => "RS",
+        "la" => "VA",
+        other => return format!("{other}-{}", other.to_uppercase()),
+    };
+    format!("{code}-{region}")
 }
 
 fn twips(pt: f32) -> i64 {
@@ -491,6 +514,18 @@ fn comments(c: &BTreeMap<usize, Body>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn word_gets_a_region_for_each_language() {
+        use super::word_lang;
+        assert_eq!(word_lang(Some("ru")), "ru-RU");
+        assert_eq!(word_lang(Some("uk")), "uk-UA");
+        assert_eq!(word_lang(Some("pt")), "pt-BR");
+        assert_eq!(word_lang(Some("ja")), "ja-JP");
+        assert_eq!(word_lang(Some("pl")), "pl-PL");
+        assert_eq!(word_lang(Some("pt-PT")), "pt-PT");
+        assert_eq!(word_lang(None), "en-US");
+    }
     use crate::style::{Paper, Text};
     use crate::{zip, Chapter, Note};
 

@@ -14,7 +14,8 @@ pub fn write(book: &Book, o: &Options) -> Vec<u8> {
 }
 
 pub fn write_at(book: &Book, o: &Options, modified: &str) -> Vec<u8> {
-    let lang = book.language.clone().unwrap_or_else(|| "en".into());
+    // An ePub must name a language: "und" (undetermined) when nothing could tell, not a wrong one.
+    let lang = book.language.clone().unwrap_or_else(|| "und".into());
     let title = if book.title.trim().is_empty() { "Untitled".to_string() } else { book.title.trim().to_string() };
     let author = book.author.trim();
     let mut z = Zip::new();
@@ -245,6 +246,11 @@ mod tests {
         assert!(opf.contains("<dc:title>Crime &amp; Punishment</dc:title>"));
         assert!(opf.contains("<dc:creator id=\"author\">Fyodor Dostoevsky</dc:creator>"));
         assert!(opf.contains("<dc:language>ru</dc:language>"));
+        let unknown = Book { language: None, ..book() };
+        let unknown_bytes = write_at(&unknown, &o, "2026-11-12T10:00:00Z");
+        let unknown_entries = zip::read(&unknown_bytes).unwrap();
+        let opf_unknown = get(&unknown_entries, "OEBPS/content.opf");
+        assert!(opf_unknown.contains("<dc:language>und</dc:language>"), "undetermined, not English");
         assert!(opf.contains("<meta property=\"dcterms:modified\">2026-11-12T10:00:00Z</meta>"));
         assert!(opf.contains("properties=\"cover-image\""));
         assert!(opf.contains("properties=\"nav\""));

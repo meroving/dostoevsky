@@ -19,7 +19,7 @@ fn book() -> TempDir {
     let d = TempDir::new("own-page");
     d.file("01-the-train.md", "# The Train\n\nTowards the end of November, during a thaw, at nine o’clock one morning.\n");
     d.file("02-at-the-general's.md", "# At the General’s\n\nThe prince rang the bell.\n");
-    crate::project::write_settings(&d.0, &crate::project::Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, look: Default::default() }).unwrap();
+    crate::project::write_settings(&d.0, &crate::project::Settings { kind: Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
     d
 }
 

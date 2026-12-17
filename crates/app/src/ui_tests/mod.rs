@@ -8,6 +8,7 @@ mod drag;
 mod editing;
 mod files;
 mod l10n;
+mod language;
 mod layout;
 #[cfg(not(target_os = "macos"))]
 mod menu_bar;

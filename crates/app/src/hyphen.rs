@@ -2,16 +2,17 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use prose::Lang;
+/// A language as `prose::CODES` names it (dsky-25vo).
+type Code = &'static str;
 
-type Cache = HashMap<(Lang, String), Rc<[usize]>>;
+type Cache = HashMap<(Code, String), Rc<[usize]>>;
 
 thread_local! {
     static WORDS: RefCell<Cache> = RefCell::new(HashMap::new());
 }
 
-/// Char indices `word` may break before, ascending; empty without a dictionary.
-pub fn breaks(word: &str, lang: Lang) -> Rc<[usize]> {
+/// Char indices `word` may break before, ascending; empty without a dictionary for `lang`.
+pub fn breaks(word: &str, lang: Code) -> Rc<[usize]> {
     WORDS.with(|w| {
         let mut w = w.borrow_mut();
         if let Some(b) = w.get(&(lang, word.to_string())) {
@@ -31,8 +32,6 @@ mod sys {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::ffi::c_void;
-
-    use prose::Lang;
 
     type CFIndex = isize;
     type Ref = *const c_void;
@@ -60,20 +59,21 @@ mod sys {
 
     thread_local! {
         /// `None`: no dictionary.
-        static LOCALES: RefCell<HashMap<Lang, Option<usize>>> = RefCell::new(HashMap::new());
+        static LOCALES: RefCell<HashMap<&'static str, Option<usize>>> = RefCell::new(HashMap::new());
     }
 
-    fn locale(lang: Lang) -> Option<Ref> {
+    fn locale(lang: &'static str) -> Option<Ref> {
         LOCALES.with(|l| {
             *l.borrow_mut().entry(lang).or_insert_with(|| {
                 let id = match lang {
-                    Lang::En => "en_US",
-                    Lang::Ru => "ru_RU",
-                    Lang::De => "de_DE",
-                    Lang::Fr => "fr_FR",
-                    Lang::Es => "es_ES",
-                    Lang::It => "it_IT",
-                    Lang::Pt => "pt_BR",
+                    "en" => "en_US",
+                    "ru" => "ru_RU",
+                    "de" => "de_DE",
+                    "fr" => "fr_FR",
+                    "es" => "es_ES",
+                    "it" => "it_IT",
+                    "pt" => "pt_BR",
+                    other => other,
                 };
                 let s = cf_string(id);
                 // SAFETY: plain CoreFoundation calls on objects made here; `s` is released once.
@@ -94,7 +94,7 @@ mod sys {
         .map(|p| p as Ref)
     }
 
-    pub fn breaks(word: &str, lang: Lang) -> Vec<usize> {
+    pub fn breaks(word: &str, lang: &'static str) -> Vec<usize> {
         let Some(loc) = locale(lang) else { return Vec::new() };
         let mut at = Vec::new();
         let mut n = 0;
@@ -131,10 +131,9 @@ use patterns as sys;
 /// language's own least letters before and after a break. On the Mac only its tests.
 #[cfg(any(not(target_os = "macos"), test))]
 mod patterns {
-    use prose::Lang;
-
-    pub fn breaks(word: &str, lang: Lang) -> Vec<usize> {
-        let Some(lang) = lang.code().as_bytes().try_into().ok().and_then(hypher::Lang::from_iso) else { return Vec::new() };
+    pub fn breaks(word: &str, lang: &'static str) -> Vec<usize> {
+        let iso = if lang == "nb" { "no" } else { lang };
+        let Some(lang) = iso.as_bytes().try_into().ok().and_then(hypher::Lang::from_iso) else { return Vec::new() };
         let mut out = Vec::new();
         let mut at = 0;
         let mut syllables = hypher::hyphenate(word, lang).peekable();
@@ -150,45 +149,45 @@ mod patterns {
 
 #[cfg(test)]
 mod tests {
-    use prose::Lang;
-
     use super::breaks;
 
-    fn shown(word: &str, lang: Lang) -> String {
+    fn shown(word: &str, lang: &'static str) -> String {
         let b = breaks(word, lang);
         word.chars().enumerate().flat_map(|(i, c)| if b.contains(&i) { vec!['-', c] } else { vec![c] }).collect()
     }
 
     #[test]
     fn the_system_dictionaries_break_words() {
-        let en = shown("hesitation", Lang::En);
+        let en = shown("hesitation", "en");
         assert!(en.contains('-') && en.replace('-', "") == "hesitation", "{en}");
-        let ru = shown("непременно", Lang::Ru);
+        let ru = shown("непременно", "ru");
         assert!(ru.contains('-') && ru.replace('-', "") == "непременно", "{ru}");
-        assert!(breaks("a", Lang::En).is_empty());
+        assert!(breaks("a", "en").is_empty());
     }
 
     /// What every system's page and PDF break by off the Mac.
     #[test]
     fn the_patterns_break_each_language() {
-        let shown = |word: &str, lang: Lang| -> String {
+        let shown = |word: &str, lang: &'static str| -> String {
             let b = super::patterns::breaks(word, lang);
             word.chars().enumerate().flat_map(|(i, c)| if b.contains(&i) { vec!['-', c] } else { vec![c] }).collect()
         };
-        assert_eq!(shown("hesitation", Lang::En), "hes-i-ta-tion");
-        assert_eq!(shown("Hypochondria", Lang::En), "Hypochon-dria");
-        assert_eq!(shown("непременно", Lang::Ru), "непре-мен-но");
-        assert_eq!(shown("Rechtschreibung", Lang::De), "Recht-schrei-bung");
-        for lang in [Lang::Fr, Lang::Es, Lang::It, Lang::Pt] {
-            assert!(shown("communication", lang).contains('-'), "{lang:?}");
+        assert_eq!(shown("hesitation", "en"), "hes-i-ta-tion");
+        assert_eq!(shown("Hypochondria", "en"), "Hypochon-dria");
+        assert_eq!(shown("непременно", "ru"), "непре-мен-но");
+        assert_eq!(shown("Rechtschreibung", "de"), "Recht-schrei-bung");
+        for lang in ["fr", "es", "it", "pt"] {
+            assert!(shown("communication", lang).contains('-'), "{lang}");
         }
-        assert!(super::patterns::breaks("a", Lang::En).is_empty());
-        assert!(super::patterns::breaks("", Lang::Ru).is_empty());
+        assert!(shown("незалежність", "uk").contains('-'), "Ukrainian too");
+        assert!(shown("rzeczywistość", "pl").contains('-'), "and Polish");
+        assert!(super::patterns::breaks("a", "en").is_empty());
+        assert!(super::patterns::breaks("", "ru").is_empty());
     }
 
     #[test]
     fn breaks_are_ascending_char_indices() {
-        let b = breaks("отворенной", Lang::Ru);
+        let b = breaks("отворенной", "ru");
         assert!(b.windows(2).all(|w| w[0] < w[1]), "{b:?}");
         assert!(b.iter().all(|&i| i > 0 && i < "отворенной".chars().count()));
     }

@@ -1429,6 +1429,12 @@
   "Ukrainian": "ucraniano",
   "Vietnamese": "vietnamita",
   "language": "idioma",
+  "book's language": "idioma do livro",
+  "journal's language": "idioma do diário",
+  "folder's language": "idioma da pasta",
+  "automatic": "automático",
+  "{language} · automatic": "{language} · automático",
+  "as the whole": "como o todo",
   "translation": "a tradução",
   "translations": "traduções",
   "{n} already in {language}": [
