@@ -10,10 +10,17 @@
 # chapter, for the site's mode-* frames; or scripts/readme/journal for journal-*, its N.md files
 # dated N days before today). AI shots talk to scripts/readme/stub_ai.py,
 # a stand-in model on 127.0.0.1 that answers with canned replies: no key, no network.
+#
+# DOSTOEVSKY_LANG=de (es, fr, it, pt-BR, ru) shoots the app in that language, and on the page
+# too: the documents come from scripts/readme/<lang>/ and the scripts' text is swapped for its
+# (scripts/readme/localize.py; dsky-2mf9).
 set -euo pipefail
-# English, whatever languages this Mac has (DOSTOEVSKY_LANG=ru for Russian shots).
+# English, whatever languages this Mac has.
 export DOSTOEVSKY_LANG="${DOSTOEVSKY_LANG:-en}"
 cd "$(dirname "$0")/.."
+LOC=""
+[ "$DOSTOEVSKY_LANG" = en ] || [ ! -d "scripts/readme/$DOSTOEVSKY_LANG" ] || LOC="scripts/readme/$DOSTOEVSKY_LANG"
+localize() { python3 -I scripts/readme/localize.py "$1" "$DOSTOEVSKY_LANG" "${@:2}"; }
 cargo build -q -p dostoevsky --features shots
 BIN=target/debug/dostoevsky
 OUT="$PWD/target/readme"
@@ -57,25 +64,27 @@ JSON
     echo '{"appearance": "dark", "zen_writing": false, "typewriter": false, "panels": {"editing": {"left": null}}}' > "$support/prefs.json"
   fi
   [ -z "$APPEARANCE" ] || sed -i '' -E "s/\"appearance\": \"[a-z]+\"/\"appearance\": \"$APPEARANCE\"/" "$support/prefs.json"
-  sed "s#\$OUT#$OUT#g" "$script" > "$OUT/$s.jsonl"
+  if [ -n "$LOC" ]; then
+    sed "s#\$OUT#$OUT#g" "$script" | localize text > "$OUT/$s.jsonl"
+  else
+    sed "s#\$OUT#$OUT#g" "$script" > "$OUT/$s.jsonl"
+  fi
   work="$OUT/work-$s"; rm -rf "$work" && mkdir -p "$work"
   if [[ $s == project-* ]]; then
-    doc="$work/crime-and-punishment"; cp -R scripts/flows/book "$doc"
+    book=scripts/flows/book; [ -z "$LOC" ] || book="$LOC/crime"
+    doc="$work/$(localize name crime-and-punishment)"; cp -R "$book" "$doc"
   elif [[ $s == mode-* ]]; then
     # The site's writing/editing frames: the sample as chapter 1 of a small book.
-    doc="$work/on-writing"; cp -R scripts/readme/book "$doc"
-    cp scripts/readme/sample.md "$doc/01-keep-the-words.md"
+    doc="$work/$(localize name on-writing)"; cp -R "${LOC:-scripts/readme}/book" "$doc"
+    cp "${LOC:-scripts/readme}/sample.md" "$doc/01-$(localize name keep-the-words).md"
   elif [[ $s == journal-* ]]; then
     # A journal whose days end today, whenever the shot is taken: N.md is N days ago.
-    doc="$work/journal"; mkdir -p "$doc"; cp scripts/readme/journal/.dostoevsky "$doc/"
-    for f in scripts/readme/journal/[0-9]*.md; do
-      n=$(basename "$f" .md)
-      sed "s/{date}/$(date -v-"$n"d '+%A, %B %-d, %Y')/" "$f" > "$doc/$(date -v-"$n"d +%Y-%m-%d).md"
-    done
+    doc="$work/$(localize name journal)"; mkdir -p "$doc"; cp "${LOC:-scripts/readme}/journal/.dostoevsky" "$doc/"
+    localize journal "${LOC:-scripts/readme}/journal" "$doc"
   else
-    sample=scripts/readme/sample.md
-    [[ $s == ai-* ]] && sample=scripts/readme/sample-ai.md
-    doc="$work/keep-the-words.md"; cp "$sample" "$doc"
+    sample="${LOC:-scripts/readme}/sample.md"
+    [[ $s == ai-* ]] && [ -z "$LOC" ] && sample=scripts/readme/sample-ai.md
+    doc="$work/$(localize name keep-the-words).md"; cp "$sample" "$doc"
   fi
   DOSTOEVSKY_SECRETS=memory DOSTOEVSKY_WINDOW_SIZE=1440x900 DOSTOEVSKY_SUPPORT_DIR="$support" \
     DOSTOEVSKY_SCRIPT="$OUT/$s.jsonl" timeout 60 "$BIN" "$doc" >"$OUT/$s.log" 2>&1 || echo "FAIL  $s (see $OUT/$s.log)"
