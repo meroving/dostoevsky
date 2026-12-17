@@ -8,6 +8,7 @@ mod passive;
 mod sentence;
 mod tag;
 mod token;
+mod tidy;
 mod typing;
 
 pub use ease::{band, ease, stats, syllables, Band, Stats, MIN_WORDS};
@@ -17,6 +18,7 @@ pub use passive::{is_passive, reads_passive};
 pub use sentence::{sentences, Sentence};
 pub use tag::tag;
 pub use token::{Class, Token};
+pub use tidy::{after_delete, after_paste, Fix as TidyFix};
 pub use typing::{capitalise_i, dialogue_dash, fix_double_capitals, in_address, in_code, is_list_item, quotes, smart_quote, starts_sentence, Quotes};
 
 /// `None` when the language isn't one the app knows.

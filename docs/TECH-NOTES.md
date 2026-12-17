@@ -435,6 +435,18 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   French, Italian and Portuguese (`— `, a no-break space) and Spanish (`—`, touching), unless the
   paragraph above is a list item. Nothing happens in fields, notes, IME composition, `` `code` ``,
   fenced blocks, web or e-mail addresses; text already there is never changed.
+- **Tidying after edits** (`prose::tidy`, `view.rs` `delete_tidy` / `paste_text`; dsky-l4t.2,
+  mockup `internal/mockups/tidy-edits.html`): deleting a selection or a word (⌥⌫ / ⌥⌦) settles the
+  spaces round the spot (one between words, none before , . ) and, outside French, ; : ! ? »,
+  none at a line's edge or after an opening bracket; `one, |, three` loses its second comma) and,
+  with *Fix capitals*, capitalises a word the deletion left at a sentence's start. A paragraph
+  whose text is all deleted goes with its blank line. Pasting several words gives them a space
+  where they would touch a word (one word may be an ending, so it doesn't) and a capital at a
+  sentence's start; a capital is never lowered. No switch of its own: dragging already tidied.
+  The tidying is its own undo step after the edit, and a letter typed at once at a deletion's
+  spot takes it back first (`PendingTidy`), so a word deleted to be retyped keeps its spaces.
+  Single-character ⌫ and ⌦, code and fenced blocks are left alone; ⌘X and moving a cut with ⌘V
+  keep the cut on the page, and the final text and `place_at` already tidy round it.
 
 ## 13. Export (dsky-6kw, mockup export)
 

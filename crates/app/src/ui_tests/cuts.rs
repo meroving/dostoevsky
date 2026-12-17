@@ -38,6 +38,8 @@ fn cut_2_cmd_v_moves_then_copies() {
 
     ui.keys("cmd-v");
     assert_eq!(ui.text().matches("choosing too early").count(), 2, "a second ⌘V pastes a copy");
+    assert!(ui.text().contains("early choosing"), "with a space where it met a word: {}", ui.text());
+    ui.keys("cmd-z");
     ui.keys("cmd-z");
     ui.keys("cmd-z");
     assert_eq!(ui.text(), DOC, "one ⌘Z undid the move");

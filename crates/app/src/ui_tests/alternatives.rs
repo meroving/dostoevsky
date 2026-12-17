@@ -765,7 +765,9 @@ fn alt_21_replace_and_delete_a_whole_span() {
     ui.select(ui.visible_group(g).range);
     ui.keys("backspace");
     assert!(ui.groups().is_empty());
-    assert!(starts(&ui, "Most of the  in writing"), "{}", ui.text());
+    assert!(starts(&ui, "Most of the in writing"), "the doubled space was tidied: {}", ui.text());
+    ui.undo();
+    assert!(starts(&ui, "Most of the  in writing"), "⌘Z takes back the tidying first: {}", ui.text());
     ui.undo();
     assert_eq!(ui.variants(ui.only_group()), ["friction", "drag"]);
 }

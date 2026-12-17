@@ -449,3 +449,49 @@ fn tab_inserts_nothing_on_the_page() {
     assert!(gap > gpui_kit::px(1.), "a tab has a width");
     assert_eq!(gap, space, "as wide as a space");
 }
+
+/// dsky-l4t.2: deleting words and pasting tidy the spot they leave, ⌘Z takes back the tidying
+/// first, and retyping a deleted word keeps its spaces.
+#[test]
+fn ed_9_tidy_after_delete_and_paste() {
+    let mut ui = Ui::open("It was a very nice day.\n\nWell, the rain stopped at last.\n");
+    ui.select_text("very");
+    ui.keys("backspace");
+    assert!(ui.text().starts_with("It was a nice day."), "{}", ui.text());
+    ui.keys("cmd-z");
+    assert!(ui.text().starts_with("It was a  nice day."), "⌘Z takes back the tidying first: {}", ui.text());
+    ui.keys("cmd-z");
+    assert!(ui.text().starts_with("It was a very nice day."), "{}", ui.text());
+
+    ui.select_text("Well, ");
+    ui.keys("backspace");
+    assert!(ui.text().contains("\nThe rain stopped"), "a sentence's new start gets its capital: {}", ui.text());
+    ui.select_text(" at last");
+    ui.keys("backspace");
+    assert!(ui.text().contains("The rain stopped.\n"), "{}", ui.text());
+
+    // A word deleted to be retyped: its spaces and lower case come back as you type.
+    let mut ui = Ui::open("It was a very nice day.\n");
+    ui.caret_at(ui.find("very").end);
+    ui.action(crate::actions::DeleteWordLeft);
+    assert_eq!(ui.text(), "It was a nice day.\n");
+    ui.type_text("truly");
+    assert_eq!(ui.text(), "It was a truly nice day.\n");
+
+    // Pasting several words where they'd touch a word, and at a sentence's start.
+    let mut ui = Ui::open("She opened the window. \n");
+    ui.caret_at(ui.find("window").start);
+    ui.with_app(|cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("old wooden".into())));
+    ui.keys("cmd-v");
+    assert_eq!(ui.text(), "She opened the old wooden window. \n");
+    ui.caret_at(ui.find(". \n").end - 1);
+    ui.with_app(|cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("then it rained.".into())));
+    ui.keys("cmd-v");
+    assert_eq!(ui.text(), "She opened the old wooden window. Then it rained.\n");
+
+    let mut ui = Ui::open("Well, the rain stopped.\n");
+    ui.set_prefs(|p| p.fix_capitals = false);
+    ui.select_text("Well, ");
+    ui.keys("backspace");
+    assert_eq!(ui.text(), "the rain stopped.\n", "no capital with Fix capitals off");
+}

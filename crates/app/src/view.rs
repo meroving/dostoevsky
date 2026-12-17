@@ -867,6 +867,16 @@ fn paint_mask(shapes: &[MaskShape], window: &mut Window) {
     }
 }
 
+/// Tidying a deletion just did (dsky-l4t.2): typing a letter right there takes it back first, so a
+/// word deleted to be retyped keeps its spaces and its lower case.
+#[derive(Clone, Copy, Debug)]
+struct PendingTidy {
+    /// The caret before the tidying, and after it.
+    hole: usize,
+    caret: usize,
+    version: u64,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct LastFix {
     start: usize,
@@ -941,6 +951,7 @@ pub struct TextView {
     /// take it back alone and leave that spot alone afterwards.
     last_fix: Option<LastFix>,
     declined_fix: Option<usize>,
+    pending_tidy: Option<PendingTidy>,
     /// The page's language for quotes and capitals, with the text's length when it was read.
     typing_lang: Cell<Option<(usize, Option<prose::Lang>)>>,
     caret_on: bool,
@@ -1047,6 +1058,7 @@ impl TextView {
             last_typing: None,
             last_fix: None,
             declined_fix: None,
+            pending_tidy: None,
             typing_lang: Cell::new(None),
             caret_on: true,
             blink_epoch: Instant::now(),
@@ -1307,6 +1319,7 @@ impl TextView {
 
     fn after_move(&mut self, cx: &mut Context<Self>) {
         self.shift_tap = None;
+        self.pending_tidy = None;
         // Writing a comment's note is one undo step however the caret moves.
         if !matches!(self.mode, Mode::Field | Mode::Comment(_)) {
             self.model.update(cx, |m, _| m.doc.break_undo_group());
@@ -1364,6 +1377,13 @@ impl TextView {
             return;
         }
         let composing = self.marked.is_some();
+        if let Some(t) = self.pending_tidy.take() {
+            let letter = text.chars().next().is_some_and(char::is_alphanumeric);
+            if letter && !composing && self.sel == (t.caret..t.caret) && t.version == self.model.read(cx).version {
+                self.history(false, cx);
+                self.sel = t.hole..t.hole;
+            }
+        }
         let range = self.marked.take().unwrap_or(self.sel.clone());
         if self.mode == Mode::Field {
             text = text.replace('\n', " ");
@@ -1447,6 +1467,83 @@ impl TextView {
         if !r.is_empty() {
             self.replace(r, "", cx);
         }
+    }
+
+    /// Deletes a selection or a word, then tidies the spot it leaves (dsky-l4t.2).
+    fn delete_tidy(&mut self, r: Range<usize>, cx: &mut Context<Self>) {
+        if r.is_empty() || !self.replace(r, "", cx) || self.mode != Mode::Page {
+            return;
+        }
+        let at = self.sel.start;
+        let Some((before, after, lang, caps)) = self.tidy_context(at, at, cx) else { return };
+        let mut fixes = prose::after_delete(&before, &after, at, lang, caps);
+        if before.is_empty() && after.is_empty() {
+            // The paragraph's text is gone: so is the paragraph, with the blank line after it.
+            let len = self.index.len();
+            if at >= 2 && at + 2 <= len && self.index.slice(at - 2..at) == "\n\n" && self.index.slice(at..at + 2) == "\n\n" {
+                fixes = vec![prose::TidyFix { range: at..at + 2, text: String::new() }];
+            }
+        }
+        if self.apply_tidy(fixes, cx) {
+            self.pending_tidy = Some(PendingTidy { hole: at, caret: self.sel.start, version: self.model.read(cx).version });
+        }
+    }
+
+    /// Pasted text, then its edges tidied (dsky-l4t.2).
+    pub fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let at = self.marked.as_ref().unwrap_or(&self.sel).start;
+        self.insert(text, cx);
+        if self.mode != Mode::Page {
+            return;
+        }
+        let end = self.sel.end;
+        let Some((before, after, lang, caps)) = self.tidy_context(at, end, cx) else { return };
+        let pasted = self.index.slice(at..end).to_string();
+        let fixes = prose::after_paste(&before, &pasted, &after, at, lang, caps);
+        self.apply_tidy(fixes, cx);
+    }
+
+    /// The line before `at` and after `end`, the text's language, and Fix capitals; `None` in code.
+    fn tidy_context(&self, at: usize, end: usize, cx: &App) -> Option<(String, String, prose::Lang, bool)> {
+        let len = self.index.len();
+        if at > end || end > len {
+            return None;
+        }
+        let first = self.index.line_of(at);
+        let last = self.index.line_of(end);
+        let start = self.index.lines[first].char_start;
+        let line_end = self.index.lines[last].char_start + self.index.lines[last].char_len;
+        let before = self.index.slice(start..at).to_string();
+        if prose::in_code(self.index.slice(at.saturating_sub(20_000)..at)) || prose::in_code(self.index.slice(at.saturating_sub(20_000)..end)) {
+            return None;
+        }
+        let after = self.index.slice(end..line_end.max(end)).to_string();
+        Some((before, after, self.typing_lang(at), self.prefs(cx).fix_capitals))
+    }
+
+    /// Applies tidying as one undo step of its own; the caret keeps its place in the text.
+    fn apply_tidy(&mut self, fixes: Vec<prose::TidyFix>, cx: &mut Context<Self>) -> bool {
+        if fixes.is_empty() {
+            return false;
+        }
+        let mut caret = self.sel.end;
+        self.model.update(cx, |m, _| m.doc.break_undo_group());
+        for f in fixes {
+            let n = f.text.chars().count();
+            if !self.replace(f.range.clone(), &f.text, cx) {
+                break;
+            }
+            if f.range.end <= caret {
+                caret = (caret + n).saturating_sub(f.range.len());
+            } else if f.range.start < caret {
+                caret = f.range.start + n.min(caret - f.range.start);
+            }
+        }
+        self.model.update(cx, |m, _| m.doc.break_undo_group());
+        let caret = caret.min(self.index.len());
+        self.sel = caret..caret;
+        cx.notify();
+        true
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) {
@@ -2205,7 +2302,7 @@ impl TextView {
             let p = self.paragraph_join_at(c).or_else(|| self.task_marker_before(c)).unwrap_or_else(|| self.index.prev_grapheme(c));
             self.delete_range(p..c, cx);
         } else {
-            self.delete_range(self.sel.clone(), cx);
+            self.delete_tidy(self.sel.clone(), cx);
         }
     }
 
@@ -2248,25 +2345,25 @@ impl TextView {
             let n = if self.in_gap(c + 1) && self.paragraph_join_at(c + 2).is_some() { c + 2 } else { self.index.next_grapheme(c) };
             self.delete_range(c..n, cx);
         } else {
-            self.delete_range(self.sel.clone(), cx);
+            self.delete_tidy(self.sel.clone(), cx);
         }
     }
 
     fn delete_word_left(&mut self, _: &DeleteWordLeft, _: &mut Window, cx: &mut Context<Self>) {
         if self.sel.is_empty() {
             let c = self.caret();
-            self.delete_range(self.word_left(c)..c, cx);
+            self.delete_tidy(self.word_left(c)..c, cx);
         } else {
-            self.delete_range(self.sel.clone(), cx);
+            self.delete_tidy(self.sel.clone(), cx);
         }
     }
 
     fn delete_word_right(&mut self, _: &DeleteWordRight, _: &mut Window, cx: &mut Context<Self>) {
         if self.sel.is_empty() {
             let c = self.caret();
-            self.delete_range(c..self.index.next_word(c), cx);
+            self.delete_tidy(c..self.index.next_word(c), cx);
         } else {
-            self.delete_range(self.sel.clone(), cx);
+            self.delete_tidy(self.sel.clone(), cx);
         }
     }
 
@@ -2497,10 +2594,15 @@ impl TextView {
             self.autoscroll = true;
             cx.emit(ViewEvent::Edited);
             cx.notify();
+            if let Some((before, after, lang, caps)) = self.tidy_context(at, c, cx) {
+                let pasted = self.index.slice(at..c).to_string();
+                self.apply_tidy(prose::after_paste(&before, &pasted, &after, at, lang, caps), cx);
+            }
         }
         ok
     }
 
+    #[cfg(feature = "shots")]
     pub fn insert_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.insert(text, cx);
     }

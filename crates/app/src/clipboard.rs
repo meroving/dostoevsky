@@ -90,7 +90,7 @@ pub fn paste(view: &mut TextView, cx: &mut Context<TextView>) {
             return;
         }
     }
-    view.insert_text(&text, cx);
+    view.paste_text(&text, cx);
 }
 
 #[cfg(test)]
