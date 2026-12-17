@@ -32,9 +32,12 @@ versions. Its build fails if the update URL turns up in the binary.
    the commit count plus the commits before the public history (`bundle.sh`), so it only grows if
    commits are added. Squashing `main` again keeps the count where it was: raise the base number in
    the bundle scripts first, or App Store Connect rejects the upload as a build it already has.
-2. **App Store.** Build the sandboxed `.pkg` from that commit, upload it and submit it for review.
-   Review takes a day or more; the other channels needn't wait for it.
-3. **GitHub Release.** Tag `vX.Y.Z` on the same commit and push the tag, build the `.dmg` (§4), then
+2. **App Store.** Build the sandboxed `.pkg` from that commit, upload it and submit it for review
+   (release by hand, not on approval). **Everything below waits for App Review's approval:** no tag
+   push, GitHub release, cask or `version.json` before it, so the App Store's writers are never a
+   version behind the others. Once it's approved, release it in App Store Connect and go on with
+   step 3 the same day. If review rejects the build, fix it and resubmit; the other channels keep waiting.
+3. **GitHub Release** (after App Review's approval). Tag `vX.Y.Z` on the same commit and push the tag, build the `.dmg` (§4), then
    `gh release create vX.Y.Z target/bundle/Dostoevsky-X.Y.Z.dmg --verify-tag --title "Dostoevsky X.Y.Z"`.
    Or run the release workflow on the tag (Actions → Release → Run workflow): it builds, signs,
    notarizes and drafts the release; look it over and publish. Either way the Windows `.msi`
@@ -45,9 +48,8 @@ versions. Its build fails if the update URL turns up in the binary.
 4. **Homebrew.** Update the tap's cask (§5).
 5. **The update, last.** Build and deploy the landing page (§5) on the Mac that holds the release
    key: `build_site.sh` downloads the release's `.dmg`, `.msi` and AppImages, signs them, and writes
-   `version.json`, which is what updates every running copy within six hours. Until it's deployed
-   nobody gets the version, so the files can be published early and sent out when ready. The release
-   page must be public by then (What's New and Download open it).
+   `version.json`, which is what updates every running copy within six hours. The release page must
+   be public by then (What's New and Download open it).
 
 ## 1. Quality gates
 
