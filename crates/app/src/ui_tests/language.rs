@@ -98,3 +98,30 @@ fn a_book_has_a_language_and_a_chapter_its_own() {
     assert!(!std::fs::read_to_string(d.0.join(".dostoevsky")).unwrap().contains("language"), "automatic again");
     assert_eq!(ui.read(|ws, cx| ws.page.read(cx).book_lang), None);
 }
+
+/// A short page emptied and written again in another language is read again at once.
+#[test]
+fn a_rewritten_page_changes_its_language() {
+    let mut ui = Ui::open("Он долго смотрел на дорогу и думал о том, что будет завтра.\n");
+    assert_eq!(ui.read(|ws, cx| ws.page.read(cx).guessed_lang()), Some("ru"));
+    ui.keys("cmd-a backspace");
+    ui.type_text("She went out to the road and thought about what would be there tomorrow.");
+    assert_eq!(ui.read(|ws, cx| ws.page.read(cx).guessed_lang()), Some("en"));
+}
+
+/// The language rows fit in Statistics, however long a language's name and the whole's label.
+#[test]
+fn the_language_rows_fit_the_card() {
+    let d = TempDir::new("journal-lang");
+    d.file("2026-12-16.md", "Он долго смотрел на дорогу и думал о том, что будет завтра.\n");
+    crate::project::write_settings(&d.0, &crate::project::Settings { kind: Kind::Journal, notes: None, title: None, author: None, date: None, language: None, look: Default::default() }).unwrap();
+    let mut ui = Ui::open_folder(&d.0);
+    ui.type_text("Он долго смотрел на дорогу и думал о том, что будет завтра. ");
+    ui.click_id("counter");
+    let card = ui.element("count").bounds();
+    for id in ["count-lang-book", "count-lang"] {
+        let b = ui.element(id).bounds();
+        assert!(b.right() <= card.right() && b.left() >= card.left(), "{id} {b:?} outside {card:?}");
+    }
+    assert!(ui.read(|ws, cx| ws.page.read(cx).guessed_lang()) == Some("ru"));
+}

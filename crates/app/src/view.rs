@@ -1517,7 +1517,10 @@ impl TextView {
 
     fn detected_lang(&self, caret: usize) -> Option<&'static str> {
         let len = self.index.len();
-        let fresh = |(at, lang): (usize, Option<&'static str>)| at.abs_diff(len) < if lang.is_some() { 2000 } else { 40 };
+        // Read again once the text has changed by an eighth (at least 40 chars, at most 2000): a short
+        // page emptied and written in another language follows at once, a novel isn't re-read on
+        // every key. With no answer yet, every 40.
+        let fresh = |(at, lang): (usize, Option<&'static str>)| at.abs_diff(len) < if lang.is_some() { (at / 8).clamp(40, 2000) } else { 40 };
         let lang = match self.typing_lang.get().filter(|c| fresh(*c)) {
             Some((_, lang)) => lang,
             None => {

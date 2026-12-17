@@ -135,17 +135,23 @@ impl Workspace {
                     this.count_lang = if this.count_lang == Some(book) { None } else { Some(book) };
                     cx.notify();
                 }))
+                .min_w_0()
+                .truncate()
                 .child(format!("{value} ▾"))
                 .test_support()
                 .into_any_element()
         };
-        let line = |label: String, chip: AnyElement| div().flex().justify_between().items_center().py(px(3.)).child(div().text_color(c(theme::text_2())).child(label)).child(chip).into_any_element();
+        let line = |label: String, chip: AnyElement| {
+            div().flex().justify_between().items_center().gap(px(12.)).py(px(3.)).child(div().flex_none().text_color(c(theme::text_2())).child(label)).child(chip).into_any_element()
+        };
         let mut rows = Vec::new();
         if let Some(b) = book {
+            // Two rows under a small "language", named as the table's columns are.
+            rows.push(div().pb(px(2.)).text_size(px(10.5)).text_color(c(theme::faint())).child(tr!("language")).into_any_element());
             let whole_label = match self.project_kind() {
-                Some(Kind::Journal) => tr!("journal's language"),
-                Some(Kind::Folder) => tr!("folder's language"),
-                _ => tr!("book's language"),
+                Some(Kind::Journal) => tr!("journal"),
+                Some(Kind::Folder) => tr!("folder"),
+                _ => tr!("book"),
             };
             let value = b.map_or_else(|| auto(guessed), lang_name);
             rows.push(line(whole_label.to_string(), chip("count-lang-book", value, true, cx)));
