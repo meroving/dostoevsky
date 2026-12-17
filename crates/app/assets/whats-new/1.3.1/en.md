@@ -1,4 +1,5 @@
 - Quotes and dashes follow the page's language, now shown in Statistics, and THe becomes The as you type.
+- Correct typos, in Preferences → Writing, fixes a misspelt word as you finish it; ⌘Z gives it back.
 - Fix mistakes needs no AI: a best guess for each unknown word, and stray spaces put right.
 - In a book, Replace All changes every chapter at once, and one ⌘Z takes it all back.
 - [appstore] Moving from the download? Import Settings… in Preferences → General brings your themes and settings.

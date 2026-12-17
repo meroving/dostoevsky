@@ -1,4 +1,5 @@
 - Virgolette e trattini seguono la lingua della pagina, ora indicata nelle Statistiche, e THe diventa The mentre scrivi.
+- Correggi refusi, in Impostazioni → Scrittura, sistema una parola sbagliata appena la finisci; ⌘Z la restituisce.
 - Correggi gli errori non richiede IA: il suggerimento migliore per ogni parola sconosciuta, e gli spazi sbagliati sistemati.
 - In un libro, Sostituisci tutto cambia ogni capitolo in una volta, e un solo ⌘Z annulla tutto.
 - [appstore] Arrivi dalla versione scaricata? Importa impostazioni… in Impostazioni → Generali porta con sé temi e impostazioni.

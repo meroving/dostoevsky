@@ -1,4 +1,5 @@
 - Les guillemets et les tirets suivent la langue de la page, désormais affichée dans Statistiques, et THe devient The à la frappe.
+- Corriger les fautes de frappe, dans Préférences → Écriture, rectifie un mot mal tapé dès qu’il est fini ; ⌘Z le rend.
 - Corriger les fautes se passe d’IA : la meilleure suggestion pour chaque mot inconnu, et les espaces en trop remis en ordre.
 - Dans un livre, Tout remplacer change tous les chapitres d’un coup, et un seul ⌘Z annule le tout.
 - [appstore] Vous utilisiez la version téléchargée ? Importer les réglages… dans Préférences → Général reprend vos thèmes et réglages.

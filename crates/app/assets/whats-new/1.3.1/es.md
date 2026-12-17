@@ -1,4 +1,5 @@
 - Las comillas y las rayas siguen el idioma de la página, que ahora muestran las Estadísticas, y THe pasa a ser The al teclear.
+- Corregir erratas, en Preferencias → Escritura, arregla una palabra mal escrita al terminarla; ⌘Z la devuelve.
 - Corregir errores no necesita IA: la mejor sugerencia para cada palabra desconocida, y los espacios de más, arreglados.
 - En un libro, Reemplazar todo cambia todos los capítulos a la vez, y un solo ⌘Z lo deshace todo.
 - [appstore] ¿Vienes de la versión descargada? Importar ajustes… en Preferencias → General trae tus temas y ajustes.

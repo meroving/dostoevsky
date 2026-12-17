@@ -1,4 +1,5 @@
 - Aspas e travessões seguem o idioma da página, agora mostrado nas Estatísticas, e THe vira The ao digitar.
+- Corrigir erros de digitação, em Preferências → Escrita, acerta uma palavra errada ao terminá-la; ⌘Z a devolve.
 - Corrigir erros dispensa IA: o melhor palpite para cada palavra desconhecida, e espaços sobrando acertados.
 - Num livro, Substituir tudo muda todos os capítulos de uma vez, e um só ⌘Z desfaz tudo.
 - [appstore] Vem da versão baixada do site? Importar ajustes… em Preferências → Geral traz seus temas e ajustes.

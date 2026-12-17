@@ -285,16 +285,26 @@ mod tests {
         assert_eq!(parse(src), [(Only::Mac, "Keys.".into()), (Only::Windows, "Explorer.".into()), (Only::All, "Both.".into()), (Only::AppStore, "Import.".into()), (Only::Linux, "Files.".into())]);
     }
 
-    /// Two to five lines, short enough for the card, the same lines for the same systems in every
-    /// language, and the notes in order of version.
+    /// Two to five lines on each build's card, short enough for it, the same lines for the same
+    /// systems in every language, and the notes in order of version.
     #[test]
     fn the_notes_themselves() {
         for w in NOTES.windows(2) {
             assert!(super::newer(w[1].version, w[0].version), "{:?} after {:?}", w[1], w[0]);
         }
+        // The lines each build shows: the .dmg, the App Store build, Windows, Linux.
+        let builds: [(&str, &[Only]); 4] = [
+            ("mac", &[Only::All, Only::Mac]),
+            ("app store", &[Only::All, Only::Mac, Only::AppStore]),
+            ("windows", &[Only::All, Only::Windows]),
+            ("linux", &[Only::All, Only::Linux]),
+        ];
         for n in NOTES {
             let en = n.lines_in(Lang::En);
-            assert!((2..=5).contains(&en.len()), "{n:?}: {} lines", en.len());
+            for (build, shown) in builds {
+                let count = en.iter().filter(|(o, _)| shown.contains(o)).count();
+                assert!((2..=5).contains(&count), "{n:?}: {count} lines on {build}");
+            }
             let systems = |lines: &[(Only, String)]| lines.iter().map(|(o, _)| *o).collect::<Vec<_>>();
             for lang in Lang::ALL {
                 let lines = n.lines_in(lang);

@@ -1,4 +1,5 @@
 - Anführungszeichen und Gedankenstriche folgen der Sprache der Seite, die jetzt die Statistik zeigt, und aus THe wird beim Tippen The.
+- Tippfehler korrigieren, unter Einstellungen → Schreiben, berichtigt ein falsch getipptes Wort, sobald es fertig ist; ⌘Z holt es zurück.
 - Fehler korrigieren braucht keine KI: ein bester Vorschlag für jedes unbekannte Wort, und falsche Leerzeichen werden gerichtet.
 - In einem Buch ersetzt „Alle“ in allen Kapiteln auf einmal, und ein ⌘Z nimmt alles zurück.
 - [appstore] Vorher die Download-Version benutzt? Einstellungen importieren… unter Einstellungen → Allgemein holt Themen und Einstellungen.
