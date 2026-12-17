@@ -435,6 +435,16 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   French, Italian and Portuguese (`— `, a no-break space) and Spanish (`—`, touching), unless the
   paragraph above is a list item. Nothing happens in fields, notes, IME composition, `` `code` ``,
   fenced blocks, web or e-mail addresses; text already there is never changed.
+- **Correct typos** (`as_you_type::ended_word`, `view.rs` `typo_fix`, `Speller::correction`;
+  dsky-nke1.6, mockup `internal/mockups/tidy-edits.html`): a third switch beside the two, off at
+  first, a project's own too. When a key ends a word of three letters or more the spell checker
+  finds wrong, its sure fix goes in as one more as-you-type fix (its own undo step; ⌘Z gives the
+  word back and the spot is left alone). Sure means the Mac's own autocorrection
+  (`correctionForWordRange`, in the text's language), elsewhere the first guess when it's one slip
+  away (`spell::one_slip`: a letter missing, extra or wrong, or two swapped). Never a word with a
+  capital inside a sentence (a name) or inside the word, digits, code or addresses, a word
+  another fix is changing, or one the page uses elsewhere. No word group is made, so the file
+  keeps nothing of it.
 - **Tidying after edits** (`prose::tidy`, `view.rs` `delete_tidy` / `paste_text`; dsky-l4t.2,
   mockup `internal/mockups/tidy-edits.html`): deleting a selection or a word (⌥⌫ / ⌥⌦) settles the
   spaces round the spot (one between words, none before , . ) and, outside French, ; : ! ? »,

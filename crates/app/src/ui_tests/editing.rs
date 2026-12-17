@@ -495,3 +495,33 @@ fn ed_9_tidy_after_delete_and_paste() {
     ui.keys("backspace");
     assert_eq!(ui.text(), "the rain stopped.\n", "no capital with Fix capitals off");
 }
+
+/// dsky-nke1.6: with Correct typos on, a word the spell checker is sure of is swapped when it
+/// ends; ⌘Z gives it back; names, words the text uses and anything with it off are left alone.
+#[test]
+fn ed_7_correct_typos() {
+    let mut ui = Ui::open("\n");
+    ui.use_dictionary("she walked to the sea it rained then and came glimmerous");
+    ui.caret_at(0);
+    ui.type_text("she wlked ");
+    assert_eq!(ui.text(), "She wlked \n", "off at first");
+
+    ui.set_prefs(|p| p.correct_typos = true);
+    ui.keys("cmd-a backspace");
+    ui.type_text("she wlked to the sea. Raned, ");
+    assert_eq!(ui.text(), "She walked to the sea. Rained, ", "a sentence's capital is kept");
+    ui.type_text("then Annna cme");
+    ui.type_text(" ");
+    assert_eq!(ui.text(), "She walked to the sea. Rained, then Annna came ", "a capital inside a sentence is a name");
+    ui.keys("cmd-z");
+    assert_eq!(ui.text(), "She walked to the sea. Rained, then Annna cme ", "⌘Z gives the word back");
+    ui.type_text("and");
+    assert_eq!(ui.text(), "She walked to the sea. Rained, then Annna cme and", "and leaves it be");
+
+    let mut ui = Ui::open("The glimerous sea.\n\n\n");
+    ui.use_dictionary("the sea glimmerous and again");
+    ui.set_prefs(|p| p.correct_typos = true);
+    ui.caret_at(ui.text().chars().count() - 1);
+    ui.type_text("Again glimerous ");
+    assert!(ui.text().ends_with("Again glimerous \n"), "a word the text already uses is meant: {}", ui.text());
+}

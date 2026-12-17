@@ -86,6 +86,32 @@ pub fn fixes(i: &Input, typed: char) -> Vec<Fix> {
     out
 }
 
+/// The word the typed character just ended, for Correct typos (dsky-nke1.6): its range, the word,
+/// and whether it starts with a capital. Not a name (a capital inside a sentence), not one with
+/// capitals inside it, nothing with digits, nothing under three letters, never in code or an
+/// address.
+pub fn ended_word(i: &Input, typed: char) -> Option<(Range<usize>, String, bool)> {
+    if !ends_word(typed) {
+        return None;
+    }
+    let prior = i.line.strip_suffix(typed)?;
+    if prose::in_code(i.window) || prose::in_address(prior) {
+        return None;
+    }
+    let word = last_word(prior);
+    let n = word.chars().count();
+    if n < 3 || !word.chars().all(|c| c.is_alphabetic() || matches!(c, '\'' | '’')) {
+        return None;
+    }
+    let head = &prior[..prior.len() - word.len()];
+    let mut cs = word.chars();
+    let first = cs.next()?;
+    if cs.any(char::is_uppercase) || (first.is_uppercase() && !prose::starts_sentence(head, i.lang)) {
+        return None;
+    }
+    Some((i.caret - 1 - n..i.caret - 1, word.to_string(), first.is_uppercase()))
+}
+
 /// A character that finishes the word before it.
 fn ends_word(c: char) -> bool {
     !c.is_alphanumeric() && !matches!(c, '\'' | '’' | '-' | '_')
@@ -172,6 +198,23 @@ mod tests {
         let input = Input { line: &format!("{line}>"), prev_line: "", window: &format!("{line}>"), line_start: 0, caret: 9, lang, smart: true, caps: true };
         assert!(fixes(&input, '>').is_empty());
         assert_eq!(typed(lang, "", "Go to www.example.com... now"), "Go to www.example.com... now");
+    }
+
+    #[test]
+    fn the_word_a_key_ends() {
+        use super::ended_word;
+        let at = |line: &str| {
+            let input = Input { line, prev_line: "", window: line, line_start: 0, caret: line.chars().count(), lang: Lang::En, smart: true, caps: true };
+            ended_word(&input, line.chars().next_back().unwrap())
+        };
+        assert_eq!(at("walked to teh "), Some((10..13, "teh".into(), false)));
+        assert_eq!(at("It rained. Teh,"), Some((11..14, "Teh".into(), true)));
+        assert_eq!(at("Then Raskolnkov "), None, "a name");
+        assert_eq!(at("the iPhone "), None);
+        assert_eq!(at("at R2D2 "), None);
+        assert_eq!(at("an ox "), None, "too short to be sure");
+        assert_eq!(at("see `teh "), None, "code");
+        assert_eq!(at("walked to teh"), None, "the word hasn't ended");
     }
 
     #[test]

@@ -1402,11 +1402,11 @@ impl TextView {
 
     /// Smart punctuation and Fix capitals after a typed character, each fix its own undo step.
     fn as_you_type(&mut self, typed: char, cx: &mut Context<Self>) {
-        let (smart, caps) = {
+        let (smart, caps, typos) = {
             let p = self.prefs(cx);
-            (p.smart_punctuation, p.fix_capitals)
+            (p.smart_punctuation, p.fix_capitals, p.correct_typos)
         };
-        if !(smart || caps) || !self.sel.is_empty() {
+        if !(smart || caps || typos) || !self.sel.is_empty() {
             return;
         }
         let caret = self.sel.end;
@@ -1420,7 +1420,12 @@ impl TextView {
         let window = self.index.slice(caret.saturating_sub(20_000)..caret).to_string();
         let lang = self.typing_lang(caret);
         let input = crate::as_you_type::Input { line: &before, prev_line: &prev_line, window: &window, line_start, caret, lang, smart, caps };
-        for fix in crate::as_you_type::fixes(&input, typed) {
+        let mut fixes = crate::as_you_type::fixes(&input, typed);
+        if let Some(fix) = typos.then(|| self.typo_fix(&input, typed, &fixes, cx)).flatten() {
+            fixes.push(fix);
+            fixes.sort_by_key(|f| std::cmp::Reverse(f.range.start));
+        }
+        for fix in fixes {
             if self.declined_fix == Some(fix.range.start) {
                 continue;
             }
@@ -1435,6 +1440,37 @@ impl TextView {
             self.model.update(cx, |m, _| m.doc.break_undo_group());
             self.last_fix = Some(LastFix { start: fix.range.start, caret: after, delta, version: self.model.read(cx).version });
         }
+    }
+
+    /// Correct typos (dsky-nke1.6): the word a key just ended, swapped for the spell checker's sure
+    /// fix, unless another fix is changing it or the text uses it elsewhere (then it's meant).
+    fn typo_fix(&self, input: &crate::as_you_type::Input, typed: char, fixes: &[crate::as_you_type::Fix], cx: &App) -> Option<crate::as_you_type::Fix> {
+        let (range, word, capital) = crate::as_you_type::ended_word(input, typed)?;
+        if fixes.iter().any(|f| f.range.start < range.end && range.start < f.range.end) || self.uses_elsewhere(&word, range.start) {
+            return None;
+        }
+        let fixed = crate::spell::Spelling::correction(cx, &word, Some(input.lang.code()))?;
+        let mut cs = fixed.chars();
+        let first = cs.next()?;
+        let text = if capital { first.to_uppercase().chain(cs).collect() } else { fixed };
+        Some(crate::as_you_type::Fix { range, text })
+    }
+
+    /// Whether `word` stands as a whole word anywhere on the page but at `at`, a capital first
+    /// letter aside.
+    fn uses_elsewhere(&self, word: &str, at: usize) -> bool {
+        let text = self.index.text.as_str();
+        let here = self.index.char_to_byte(at);
+        let is_word = |c: char| c.is_alphanumeric() || matches!(c, '\'' | '’');
+        let mut cs = word.chars();
+        let Some(first) = cs.next() else { return false };
+        let rest = cs.as_str();
+        let forms: Vec<String> = first.to_lowercase().chain(first.to_uppercase()).map(|f| format!("{f}{rest}")).collect();
+        forms.iter().any(|form| {
+            text.match_indices(form.as_str()).any(|(b, m)| {
+                b != here && !text[..b].chars().next_back().is_some_and(is_word) && !text[b + m.len()..].chars().next().is_some_and(is_word)
+            })
+        })
     }
 
     /// The text's language near the caret, read again only when the page has grown or shrunk

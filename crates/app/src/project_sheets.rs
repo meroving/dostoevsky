@@ -214,6 +214,7 @@ fn shown(field: &str, p: &Prefs) -> String {
         "private_mode" => on_off(p.private_mode),
         "smart_punctuation" => on_off(p.smart_punctuation),
         "fix_capitals" => on_off(p.fix_capitals),
+        "correct_typos" => on_off(p.correct_typos),
         "spell_check" => match p.spell_check {
             SpellCheck::Always => tr!("Always"),
             SpellCheck::Editing => tr!("Editing only"),
@@ -627,6 +628,7 @@ impl Workspace {
             crate::sheets::heading(tr!("AS YOU TYPE")),
             row_noted(tr!("Smart punctuation"), None, caption("own-smart", own.smart_punctuation.is_some(), cx), own_chips("own-smart", (shown("smart_punctuation", &general), true), on_off(), own.smart_punctuation, |o, v| o.smart_punctuation = v, cx)).into_any_element(),
             row_noted(tr!("Fix capitals"), None, caption("own-capitals", own.fix_capitals.is_some(), cx), own_chips("own-capitals", (shown("fix_capitals", &general), true), on_off(), own.fix_capitals, |o, v| o.fix_capitals = v, cx)).into_any_element(),
+            row_noted(tr!("Correct typos"), None, caption("own-typos", own.correct_typos.is_some(), cx), own_chips("own-typos", (shown("correct_typos", &general), true), on_off(), own.correct_typos, |o, v| o.correct_typos = v, cx)).into_any_element(),
             row_noted(
                 tr!("Check spelling"),
                 None,

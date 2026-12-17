@@ -330,8 +330,8 @@ The foot of the left panel has Open (recent documents and projects, New Project;
 one to drop it from the list), Save, Show in Finder (Explorer on Windows), Export and Settings.
 A project's type, themes and notes folder are in Preferences → Project, and so are its own Page
 and Writing settings: font, headings, text size, column, line spacing, alignment, hyphenation,
-paragraphs, Zen writing, Typewriter scrolling, Private mode, smart punctuation, capitals and
-spelling. Each row
+paragraphs, Zen writing, Typewriter scrolling, Private mode, smart punctuation, capitals, typos
+and spelling. Each row
 starts on *Default*, General's value; *Use General's Settings* puts them all back. The project's
 windows wear them while other windows keep General's, and in a project window the View menu and
 ⌘= / ⌘− change the project's value when it has its own. A single file gets a

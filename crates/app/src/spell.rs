@@ -13,6 +13,32 @@ pub trait Speller {
     fn guesses(&self, word: &str) -> Vec<String>;
     fn learn(&self, word: &str);
     fn ignore(&self, word: &str);
+    /// The one fix for a misspelled `word` sure enough to swap in as it's typed (Correct typos,
+    /// dsky-nke1.6), in the text's language (`lang`, a code) where the checker asks for one. By
+    /// default the first guess, when it is one slip away: a letter missing, extra or wrong, or
+    /// two swapped.
+    fn correction(&self, word: &str, _lang: Option<&str>) -> Option<String> {
+        let first = self.guesses(word).into_iter().next()?;
+        one_slip(word, &first).then_some(first)
+    }
+}
+
+/// Whether `b` is `a` with one letter missing, extra or changed, or two neighbours swapped;
+/// case aside.
+pub fn one_slip(a: &str, b: &str) -> bool {
+    let a: Vec<char> = a.to_lowercase().chars().collect();
+    let b: Vec<char> = b.to_lowercase().chars().collect();
+    if a == b || a.len().abs_diff(b.len()) > 1 {
+        return false;
+    }
+    let p = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let s = a[p..].iter().rev().zip(b[p..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (ra, rb) = (a.len() - p - s, b.len() - p - s);
+    match (ra, rb) {
+        (1, 0) | (0, 1) | (1, 1) => true,
+        (2, 2) => a[p] == b[p + 1] && a[p + 1] == b[p],
+        _ => false,
+    }
 }
 
 pub struct Spelling {
@@ -88,6 +114,15 @@ impl Spelling {
         cx.try_global::<Spelling>().map(|s| s.speller.guesses(word)).unwrap_or_default()
     }
 
+    /// A sure fix for `word` if the checker finds it misspelled.
+    pub fn correction(cx: &App, word: &str, lang: Option<&str>) -> Option<String> {
+        let s = cx.try_global::<Spelling>()?;
+        if s.speller.misspelled(word).is_empty() {
+            return None;
+        }
+        s.speller.correction(word, lang).filter(|c| c != word && !c.trim().is_empty())
+    }
+
     pub fn generation(cx: &App) -> u64 {
         cx.try_global::<Spelling>().map_or(0, |s| s.generation)
     }
@@ -138,6 +173,10 @@ impl Speller for Together {
     fn ignore(&self, word: &str) {
         self.0.ignore(word);
         self.1.ignore(word);
+    }
+
+    fn correction(&self, word: &str, lang: Option<&str>) -> Option<String> {
+        self.0.correction(word, lang).or_else(|| self.1.correction(word, lang))
     }
 }
 
@@ -235,6 +274,17 @@ mod mac {
         fn ignore(&self, word: &str) {
             self.checker.ignoreWord_inSpellDocumentWithTag(&NSString::from_str(word), self.tag);
         }
+
+        /// The system's own autocorrection, as Notes and Pages make it.
+        fn correction(&self, word: &str, lang: Option<&str>) -> Option<String> {
+            let s = NSString::from_str(word);
+            let range = NSRange::new(0, word.encode_utf16().count());
+            let language = match lang {
+                Some(l) => NSString::from_str(l),
+                None => self.checker.language(),
+            };
+            self.checker.correctionForWordRange_inString_language_inSpellDocumentWithTag(range, &s, &language, self.tag).map(|c| c.to_string())
+        }
     }
 }
 
@@ -316,6 +366,20 @@ mod tests {
     use super::utf16_to_char;
 
     #[test]
+    fn one_slip_away() {
+        use super::one_slip;
+        assert!(one_slip("teh", "the"));
+        assert!(one_slip("recieve", "receive"));
+        assert!(one_slip("frction", "friction"));
+        assert!(one_slip("wrld", "world"));
+        assert!(one_slip("thhe", "the"));
+        assert!(one_slip("Teh", "The"));
+        assert!(!one_slip("raskolnkov", "raskolnikovs"));
+        assert!(!one_slip("glimmerous", "glamorous"));
+        assert!(!one_slip("the", "the"));
+    }
+
+    #[test]
     fn utf16_offsets_map_to_chars() {
         // "é" is one UTF-16 unit; "😀" is two.
         assert_eq!(utf16_to_char("é😀a"), vec![0, 1, 1, 2, 3]);
@@ -349,5 +413,14 @@ mod tests {
         assert_eq!(words("Большая часть трения в писмене происходит."), ["писмене"]);
         assert_eq!(words("Most of the frction comes too erly."), ["frction", "erly"]);
         assert_eq!(words("Он сказал: frction и писмене."), ["frction", "писмене"]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn system_checker_autocorrects() {
+        use super::Speller;
+        let speller = super::mac::MacSpeller::new();
+        assert_eq!(speller.correction("teh", Some("en")).as_deref(), Some("the"));
+        assert_eq!(speller.correction("recieve", Some("en")).as_deref(), Some("receive"));
     }
 }
