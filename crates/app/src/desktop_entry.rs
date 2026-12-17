@@ -69,11 +69,18 @@ pub fn integrated(appimage: &Path, dirs: &Dirs) -> bool {
     if std::fs::read_to_string(dirs.entry()).is_ok_and(|e| e.contains(OURS)) || dirs.system_entry().exists() {
         return true;
     }
-    let path = appimage.to_string_lossy();
+    let (path, escaped) = (appimage.to_string_lossy(), exec_escaped(appimage));
     std::fs::read_dir(dirs.data.join("applications")).into_iter().flatten().flatten().any(|e| {
         e.path().extension().is_some_and(|x| x == "desktop")
-            && std::fs::read_to_string(e.path()).is_ok_and(|t| t.lines().any(|l| l.starts_with("Exec=") && l.contains(path.as_ref())))
+            && std::fs::read_to_string(e.path())
+                .is_ok_and(|t| t.lines().any(|l| l.starts_with("Exec=") && (l.contains(path.as_ref()) || l.contains(&escaped))))
     })
+}
+
+/// A path as a quoted `Exec` argument holds it: backslashes and quotes escaped (the desktop entry
+/// spec), without the quotes around it.
+fn exec_escaped(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 /// Whether the app's own entry is there (Preferences' switch).
@@ -133,7 +140,7 @@ pub fn follow(appimage: &Path, dirs: &Dirs) -> bool {
 
 /// The packaged entry, starting this AppImage.
 fn entry_text(appimage: &Path, made_default: bool) -> String {
-    let exec = format!("\"{}\"", appimage.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\""));
+    let exec = format!("\"{}\"", exec_escaped(appimage));
     let mut out = String::new();
     for line in ENTRY.lines() {
         match line {
@@ -211,7 +218,7 @@ pub fn refresh(dirs: &Dirs) {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{add, added, follow, integrated, remove, Added, Dirs, MarkdownDefault, ID};
+    use super::{add, added, exec_escaped, follow, integrated, remove, Added, Dirs, MarkdownDefault, ID};
 
     struct Fake {
         now: Option<String>,
@@ -254,7 +261,7 @@ mod tests {
         assert_eq!(a, Added { appimage: to.clone(), moved: true });
         assert!(to.exists() && !img.exists(), "moved out of Downloads");
         let entry = std::fs::read_to_string(d.data.join(format!("applications/{ID}.desktop"))).unwrap();
-        assert!(entry.contains(&format!("Exec=\"{}\" %F", to.display())), "{entry}");
+        assert!(entry.contains(&format!("Exec=\"{}\" %F", exec_escaped(&to))), "{entry}");
         assert!(entry.contains("StartupWMClass=app.dostoevsky.Dostoevsky") && entry.contains("X-Dostoevsky-Markdown-Default=true"));
         assert!(d.data.join(format!("icons/hicolor/256x256/apps/{ID}.png")).exists());
         assert!(integrated(&to, &d) && added(&d));
