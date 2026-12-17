@@ -2352,6 +2352,17 @@ impl Document {
         self.last_key = None;
     }
 
+    /// A step that changes nothing, linked: this document's part of a change made elsewhere (a
+    /// Replace All across a book that found nothing on the page still undoes from it).
+    pub fn mark_step(&mut self, link: u64) {
+        self.undo.push(Entry { state: self.state.clone(), seq: tick(), link: Some(link) });
+        if self.undo.len() > MAX_UNDO {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.last_key = None;
+    }
+
     pub fn undo(&mut self) -> bool {
         let Some(e) = self.undo.pop() else {
             return false;

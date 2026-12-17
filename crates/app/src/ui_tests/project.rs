@@ -1790,3 +1790,89 @@ fn view_appearance_in_a_project_ticks_its_own() {
     assert!(!plain.iter().any(|(n, _)| n.starts_with("Default")), "no Default without a project");
     assert_eq!(plain.iter().filter(|(_, on)| *on).map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["Dark"]);
 }
+
+/// A book where one name runs through three chapters, only the first of them open.
+fn anna() -> TempDir {
+    let d = TempDir::new("anna");
+    d.file("01-rain.md", "# Rain\n\nWhen Anna came back, the yard was dark.\n");
+    d.file("02-the-road.md", "# The Road\n\nAnna walked. Anna's shoes were wet. Annals of the town.\n");
+    d.file("03-the-gate.md", "# The Gate\n\nShe stood at the gate. Anna waited.\n");
+    choose(&d, Kind::Book, None);
+    d
+}
+
+fn on_disk(d: &TempDir, name: &str) -> String {
+    std::fs::read_to_string(d.0.join(name)).unwrap()
+}
+
+fn replace_in_book(ui: &mut Ui, find: &str, with: &str) {
+    ui.keys("alt-cmd-f");
+    ui.click_id("scope-project");
+    ui.type_text(find);
+    ui.set_replacement(with);
+}
+
+/// dsky-55uo.1
+#[test]
+fn replace_all_in_the_whole_book_and_undo_it_at_once() {
+    let d = anna();
+    let mut ui = Ui::open_folder(&d.0);
+    ui.set_prefs(|p| p.autosave = Autosave::Off);
+    assert_eq!(name_of(&ui), "01-rain.md");
+    ui.keys("alt-cmd-f");
+    ui.click_id("scope-project");
+    ui.read(|ws, cx| assert!(ws.find_bar().unwrap().read(cx).show_replace));
+    ui.click_id("opt-words");
+    ui.type_text("Anna");
+    ui.set_replacement("Hanna");
+    assert_eq!(ui.read(|ws, cx| ws.find_bar().unwrap().read(cx).book_replace()), (4, 3), "Annals is another word");
+    ui.click_id("replace-all");
+    assert!(page_text(&ui).contains("When Hanna came back"));
+    assert_eq!(on_disk(&d, "01-rain.md"), "# Rain\n\nWhen Hanna came back, the yard was dark.\n", "the open chapter is saved too");
+    assert_eq!(on_disk(&d, "02-the-road.md"), "# The Road\n\nHanna walked. Hanna's shoes were wet. Annals of the town.\n");
+    assert_eq!(on_disk(&d, "03-the-gate.md"), "# The Gate\n\nShe stood at the gate. Hanna waited.\n");
+    assert_eq!(ui.status().as_deref(), Some("Replaced 4 in 3 chapters"));
+    assert!(ui.has_element("status-undo"));
+    assert_eq!(ui.read(|ws, cx| ws.find_bar().unwrap().read(cx).book_replace()), (0, 0), "nothing left to replace");
+
+    ui.keys("escape escape");
+    ui.undo();
+    assert!(page_text(&ui).contains("When Anna came back"));
+    assert!(on_disk(&d, "02-the-road.md").contains("Anna walked. Anna's shoes"), "one ⌘Z puts back every chapter");
+    assert!(on_disk(&d, "03-the-gate.md").contains("Anna waited"));
+    assert!(on_disk(&d, "01-rain.md").contains("When Anna came back"));
+    ui.redo();
+    assert!(on_disk(&d, "02-the-road.md").contains("Hanna walked") && on_disk(&d, "03-the-gate.md").contains("Hanna waited"), "and redo all of it");
+
+    // From another chapter the step is still one: its own part is linked to the rest.
+    click_row(&mut ui, "03-the-gate.md");
+    assert_eq!(name_of(&ui), "03-the-gate.md");
+    ui.undo();
+    assert!(on_disk(&d, "01-rain.md").contains("When Anna") && on_disk(&d, "02-the-road.md").contains("Anna walked") && page_text(&ui).contains("Anna waited"));
+}
+
+/// dsky-55uo.1: the status line's Undo, a page with nothing to replace, and a chapter another app
+/// changed since it was read.
+#[test]
+fn replace_all_skips_a_chapter_changed_elsewhere() {
+    let d = anna();
+    let mut ui = Ui::open_folder(&d.0);
+    click_row(&mut ui, "02-the-road.md");
+    click_row(&mut ui, "01-rain.md");
+    click_row(&mut ui, "03-the-gate.md");
+    std::fs::write(d.0.join("02-the-road.md"), "# The Road\n\nAnna ran.\n").unwrap();
+    replace_in_book(&mut ui, "came back", "returned");
+    ui.read(|ws, cx| assert_eq!(ws.find_bar().unwrap().read(cx).book_replace(), (1, 1), "only the rain chapter"));
+    ui.click_id("replace-all");
+    assert!(on_disk(&d, "01-rain.md").contains("When Anna returned"), "a parked chapter is replaced and saved");
+    assert_eq!(ui.status().as_deref(), Some("Replaced 1 in 1 chapter"));
+    ui.click_id("status-undo");
+    assert!(on_disk(&d, "01-rain.md").contains("When Anna came back"), "the page had none; its Undo still reaches the rest");
+
+    ui.keys("escape");
+    replace_in_book(&mut ui, "Anna", "Hanna");
+    ui.click_id("replace-all");
+    assert_eq!(on_disk(&d, "02-the-road.md"), "# The Road\n\nAnna ran.\n", "changed elsewhere: left alone");
+    assert!(on_disk(&d, "01-rain.md").contains("When Hanna"));
+    assert_eq!(ui.status().as_deref(), Some("Replaced 2 in 2 chapters · 1 changed elsewhere"));
+}

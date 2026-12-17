@@ -117,6 +117,13 @@ pub fn spots(s: &Searchable, q: &str, o: &FindOptions) -> Vec<Spot> {
     out
 }
 
+/// The matches Replace All changes in a document of the whole book: the page's text as shown,
+/// never a ghost's, a hidden version's or a cut's (dsky-55uo.1).
+pub fn replaceable(s: &Searchable, q: &str, o: &FindOptions) -> Vec<Range<usize>> {
+    let page = FindOptions { ghosts: false, alternatives: false, drawer: false, ..*o };
+    spots(s, q, &page).into_iter().filter_map(|sp| if let Spot::Page(r) = sp { Some(r) } else { None }).collect()
+}
+
 /// The words of each open task, in char offsets. An empty task's range is its marker.
 fn open_task_ranges(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
@@ -196,6 +203,8 @@ pub struct FileHits {
     /// The part (or month) it sits under, for the list's headings.
     pub section: String,
     pub count: usize,
+    /// What the whole book's All would replace here: the page's text, ghosts left out.
+    pub replaceable: usize,
     pub snippets: Vec<Snippet>,
 }
 
@@ -287,6 +296,7 @@ pub fn search_jobs(jobs: Vec<Job>, q: &str, o: &FindOptions) -> Vec<FileHits> {
                 label: j.label,
                 section: j.section,
                 count: found.len(),
+                replaceable: replaceable(&s, q, o).len(),
                 snippets: found.iter().take(LISTED).map(|sp| snippet(&s, sp)).collect(),
             })
         })
@@ -325,7 +335,7 @@ impl Names {
         }
     }
 
-    fn count_files(&self, n: usize) -> String {
+    pub fn count_files(&self, n: usize) -> String {
         match self.many {
             "chapters" => trn!("{n} chapter", "{n} chapters", n),
             "entries" => trn!("{n} entry", "{n} entries", n),
@@ -366,6 +376,9 @@ pub struct FindBar {
     pub files: Vec<FileHits>,
     pub order: Vec<Place>,
     pub searching: bool,
+    /// The page's file and what the whole book's All would replace on it, counted live.
+    pub page_file: Place,
+    pub page_replaceable: usize,
     pub list_open: bool,
     pub run: u64,
     list_scroll: ScrollHandle,
@@ -438,6 +451,8 @@ impl FindBar {
             files: Vec::new(),
             order: Vec::new(),
             searching: false,
+            page_file: Place::Drawer,
+            page_replaceable: 0,
             list_open: false,
             run: 0,
             list_scroll: ScrollHandle::new(),
@@ -493,6 +508,13 @@ impl FindBar {
             out.insert(0, (self.place.clone(), self.spots.len()));
         }
         out
+    }
+
+    /// What the whole book's All would replace, and in how many files: the page counted live.
+    pub fn book_replace(&self) -> (usize, usize) {
+        let others = self.files.iter().filter(|f| f.place != self.page_file && f.place != Place::Drawer && f.replaceable > 0);
+        let (n, k) = others.fold((0, 0), |(n, k), f| (n + f.replaceable, k + 1));
+        (n + self.page_replaceable, k + usize::from(self.page_replaceable > 0))
     }
 
     pub fn project_total(&self) -> usize {
@@ -582,7 +604,7 @@ impl Render for FindBar {
                 .border_color(c(theme::line()))
                 .child(v.clone())
         };
-        let button = |id: &'static str, label: &'static str| {
+        let button = |id: &'static str, label: SharedString| {
             div()
                 .id(id)
                 .flex_none()
@@ -593,6 +615,14 @@ impl Render for FindBar {
                 .text_color(c(theme::muted()))
                 .hover(|s| s.text_color(c(theme::text())).bg(c(theme::line())))
                 .child(label)
+        };
+        // The whole book's All says what it will do, and waits while the count comes in.
+        let book_all = self.scope == Scope::Project && self.in_project;
+        let all_waits = book_all && self.searching;
+        let all_label: String = match self.book_replace() {
+            _ if all_waits => format!("{}…", tr!("All")),
+            (n, places) if book_all && n > 0 => tr!("All {n} in {places}", n = n, places = places),
+            _ => tr!("All").to_string(),
         };
         let opts = self.opts;
         let set = |f: fn(&mut FindOptions)| {
@@ -630,9 +660,9 @@ impl Render for FindBar {
                     .child(matching),
             )
             .child(div().id("find-count").w(px(64.)).flex_none().whitespace_nowrap().text_color(c(theme::muted())).aria_label(count.clone()).child(count).test_support())
-            .child(button("prev", "↑").on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Previous))).test_support())
-            .child(button("next", "↓").on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Next))).test_support())
-            .child(button("close", "esc").on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Close))).test_support());
+            .child(button("prev", "↑".into()).on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Previous))).test_support())
+            .child(button("next", "↓".into()).on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Next))).test_support())
+            .child(button("close", "esc".into()).on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Close))).test_support());
 
         let scope = self.scope;
         let looks = div()
@@ -764,8 +794,8 @@ impl Render for FindBar {
                         .items_center()
                         .gap_2()
                         .child(field(&self.replacement))
-                        .child(button("replace", tr!("Replace")).on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Replace))).test_support())
-                        .child(button("replace-all", tr!("All")).on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::ReplaceAll))).test_support()),
+                        .child(button("replace", tr!("Replace").into()).on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Replace))).test_support())
+                        .child(button("replace-all", all_label.into()).when(all_waits, |d| d.opacity(0.5).cursor_default()).on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::ReplaceAll))).test_support()),
                 )
             })
             .child(looks)

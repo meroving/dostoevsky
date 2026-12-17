@@ -326,7 +326,9 @@ every folder in it has a *+ new file*, and dragging moves files between them.
 
 Find (⌘F, or the magnifier in the header) covers this chapter or the whole book, and looks in
 cuts, hidden versions and notes, with match case and whole words. ⌘G
-walks the whole book, opening the next chapter with a match.
+walks the whole book, opening the next chapter with a match. In the whole book, Replace's *All*
+says what it will do (*All 41 in 12*) and replaces in every chapter, open or not, saving each;
+one ⌘Z, or *Undo* in the status line, takes the whole book back.
 
 ![Find across the project: "landlady" in two files](docs/screens/project-find.png)
 

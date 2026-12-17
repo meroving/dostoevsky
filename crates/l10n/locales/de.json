@@ -546,6 +546,16 @@
     "{n} ersetzt",
     "{n} ersetzt"
   ],
+  "Replaced {n} in {places}": [
+    "{n} ersetzt in {places}",
+    "{n} ersetzt in {places}"
+  ],
+  "{n} changed elsewhere": [
+    "{n} anderswo geändert",
+    "{n} anderswo geändert"
+  ],
+  "All {n} in {places}": "Alle {n} in {places}",
+  "This replace changed several files: undo the later edits in the others first": "Diese Ersetzung hat mehrere Dateien geändert: Machen Sie zuerst die späteren Änderungen in den anderen rückgängig",
   "Reset to {style}": "Zurück zu {style}",
   "Restore#window button": "Wiederherstellen",
   "Revert to Saved": "Auf gesicherte Version zurücksetzen",

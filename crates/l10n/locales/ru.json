@@ -560,6 +560,18 @@
     "Заменено: {n}",
     "Заменено: {n}"
   ],
+  "Replaced {n} in {places}": [
+    "Заменено: {n} ({places})",
+    "Заменено: {n} ({places})",
+    "Заменено: {n} ({places})"
+  ],
+  "{n} changed elsewhere": [
+    "{n} изменён в другом месте",
+    "{n} изменены в другом месте",
+    "{n} изменены в другом месте"
+  ],
+  "All {n} in {places}": "Все {n} в {places}",
+  "This replace changed several files: undo the later edits in the others first": "Эта замена изменила несколько файлов: сначала отмените более поздние правки в остальных",
   "Reset to {style}": "Вернуть: {style}",
   "Restore#window button": "Восстановить",
   "Revert to Saved": "Вернуть к сохранённому",

@@ -1736,11 +1736,103 @@ impl Workspace {
 
     pub(crate) fn save_parked(&mut self, cx: &mut Context<Self>) {
         self.save_drawer(cx);
-        let backups = Prefs::get(cx).backups;
         let Some(p) = &self.project else { return };
         let dirty: Vec<PathBuf> = p.parked.iter().filter(|(_, q)| q.model.dirty()).map(|(path, _)| path.clone()).collect();
-        for path in dirty {
-            let Some(q) = self.project.as_ref().and_then(|p| p.parked.get(&path)) else { continue };
+        self.save_parked_paths(&dirty, cx);
+    }
+
+    /// Find's All in the whole book (dsky-55uo.1): every file the search found replaceable
+    /// matches in, open or not, is replaced back to front, linked into one undo step with the
+    /// page's part (an empty one if the page had none) and saved at once. A parked file changed
+    /// on disk since it was read is left alone and counted.
+    pub(crate) fn replace_in_book(&mut self, with: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bar) = self.find.clone() else { return };
+        let (query, opts, names) = {
+            let b = bar.read(cx);
+            (b.query_text(cx), b.opts, b.names.clone())
+        };
+        let page_path = self.model.read(cx).path.clone();
+        let others: Vec<PathBuf> = bar
+            .read(cx)
+            .files
+            .iter()
+            .filter(|f| f.replaceable > 0)
+            .filter_map(|f| if let crate::find::Place::File(p) = &f.place { Some(p.clone()) } else { None })
+            .filter(|p| page_path.as_ref() != Some(p))
+            .collect();
+        let link = doc_model::new_link();
+        let (mut replaced, mut elsewhere) = (0, 0);
+        let mut uids = Vec::new();
+        let mut touched = Vec::new();
+        for path in others {
+            if !self.project.as_ref().is_some_and(|p| p.parked.contains_key(&path)) {
+                let Ok(m) = self.load_chapter(&path) else {
+                    elsewhere += 1;
+                    continue;
+                };
+                let Some(p) = &mut self.project else { return };
+                p.parked.insert(path.clone(), Parked::fresh(m));
+            }
+            let Some(q) = self.project.as_mut().and_then(|p| p.parked.get_mut(&path)) else { continue };
+            if let Some(ours) = &q.model.disk_text {
+                files::wait_for_writes(Some(&path));
+                if std::fs::read_to_string(&path).is_ok_and(|disk| disk != *ours) {
+                    elsewhere += 1;
+                    continue;
+                }
+            }
+            let found = crate::find::replaceable(&crate::find::Searchable::of(&q.model.doc, false), &query, &opts);
+            if found.is_empty() {
+                continue;
+            }
+            q.model.doc.break_undo_group();
+            for r in found.iter().rev() {
+                let _ = q.model.doc.replace(r.clone(), with);
+            }
+            q.model.doc.link_last_step(link);
+            q.model.version += 1;
+            replaced += found.len();
+            uids.push(q.model.uid);
+            touched.push(path);
+        }
+        // The page's part, through the page so its view follows.
+        let found = crate::find::replaceable(&crate::find::Searchable::of(&self.model.read(cx).doc, false), &query, &opts);
+        if found.is_empty() && touched.is_empty() {
+            return;
+        }
+        self.model.update(cx, |m, _| m.doc.break_undo_group());
+        if found.is_empty() {
+            self.model.update(cx, |m, _| m.doc.mark_step(link));
+        } else {
+            self.page.update(cx, |p, cx| {
+                for r in found.iter().rev() {
+                    p.replace(r.clone(), with, cx);
+                }
+            });
+            self.model.update(cx, |m, _| m.doc.link_last_step(link));
+            replaced += found.len();
+        }
+        uids.push(self.model.read(cx).uid);
+        cx.default_global::<crate::cuts::CrossLinks>().0.insert(link, crate::cuts::Cross { uids, replace: true });
+        let places = touched.len() + usize::from(!found.is_empty());
+        self.save_parked_paths(&touched, cx);
+        if !found.is_empty() && page_path.is_some() {
+            self.save_to_current(window, cx);
+        }
+        self.refind_all(window, cx);
+        let mut msg = trn!("Replaced {n} in {places}", "Replaced {n} in {places}", replaced, places = names.count_files(places));
+        if elsewhere > 0 {
+            msg = format!("{msg} · {}", trn!("{n} changed elsewhere", "{n} changed elsewhere", elsewhere));
+        }
+        self.flash_status_for(msg, 8000, cx);
+        self.status_undo = true;
+    }
+
+    /// Writes these parked files, each through the atomic write and a backup.
+    pub(crate) fn save_parked_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let backups = Prefs::get(cx).backups;
+        for path in paths {
+            let Some(q) = self.project.as_ref().and_then(|p| p.parked.get(path)) else { continue };
             let (text, cuts) = format::serialize_for_disk(&q.model);
             // Its cuts are on disk before the chapter is written without them.
             if let Some((file, cuts)) = cuts {
@@ -1748,8 +1840,7 @@ impl Workspace {
                     continue;
                 }
             }
-            let Some(q) = self.project.as_mut().and_then(|p| p.parked.get_mut(&path)) else { continue };
-            let path = &path;
+            let Some(q) = self.project.as_mut().and_then(|p| p.parked.get_mut(path)) else { continue };
             if files::write_atomic(path, text.as_bytes()).is_ok() {
                 if backups {
                     let _ = files::backup(path, text.as_bytes());

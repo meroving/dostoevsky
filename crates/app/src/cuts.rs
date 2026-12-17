@@ -27,9 +27,17 @@ pub enum TraceOp {
     Delete,
 }
 
-/// Undo steps spanning two chapters, by link: the two documents' uids.
+/// Undo steps spanning several chapters, by link.
 #[derive(Default)]
-pub struct CrossLinks(pub HashMap<u64, (u64, u64)>);
+pub struct CrossLinks(pub HashMap<u64, Cross>);
+
+/// The documents (uids) holding a part of one step, and what made it.
+#[derive(Clone, Debug)]
+pub struct Cross {
+    pub uids: Vec<u64>,
+    /// A Replace All across the book: undone, every chapter is saved again.
+    pub replace: bool,
+}
 
 impl Global for CrossLinks {}
 
@@ -186,35 +194,58 @@ impl Workspace {
             m.doc.link_last_step(link);
             m.uid
         });
-        cx.default_global::<CrossLinks>().0.insert(link, (here, uid));
+        cx.default_global::<CrossLinks>().0.insert(link, Cross { uids: vec![here, uid], replace: false });
         r
     }
 
-    /// Both halves go together when the other chapter's next step is its half; else it waits.
-    pub(crate) fn linked_history(&mut self, link: u64, redo: bool, cx: &mut Context<Self>) {
-        let Some(&(a, b)) = cx.try_global::<CrossLinks>().and_then(|c| c.0.get(&link)) else { return };
+    /// Every part goes together when each other chapter's next step is its part; else it waits.
+    pub(crate) fn linked_history(&mut self, link: u64, redo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cross) = cx.try_global::<CrossLinks>().and_then(|c| c.0.get(&link)).cloned() else { return };
         let here = self.model.read(cx).uid;
-        let other_uid = if here == a { b } else { a };
-        let mut done = false;
+        let next = |m: &crate::model::DocModel| if redo { m.doc.redo_tag() } else { m.doc.undo_tag() };
+        let paths: Option<Vec<std::path::PathBuf>> = cross
+            .uids
+            .iter()
+            .filter(|u| **u != here)
+            .map(|uid| {
+                let p = self.project.as_ref()?;
+                let (path, q) = p.parked.iter().find(|(_, q)| q.model.uid == *uid)?;
+                (next(&q.model).and_then(|t| t.link) == Some(link)).then(|| path.clone())
+            })
+            .collect();
+        let Some(paths) = paths else {
+            self.flash_status(
+                if cross.replace {
+                    tr!("This replace changed several files: undo the later edits in the others first")
+                } else {
+                    tr!("This change moved a cut between two files: undo it in the other file first")
+                },
+                cx,
+            );
+            return cx.notify();
+        };
         if let Some(p) = &mut self.project {
-            if let Some(q) = p.parked.values_mut().find(|q| q.model.uid == other_uid) {
-                let tag = if redo { q.model.doc.redo_tag() } else { q.model.doc.undo_tag() };
-                if tag.and_then(|t| t.link) == Some(link) {
+            for path in &paths {
+                if let Some(q) = p.parked.get_mut(path) {
                     if redo {
                         q.model.doc.redo();
                     } else {
                         q.model.doc.undo();
                     }
                     q.model.version += 1;
-                    done = true;
                 }
             }
         }
-        if done {
-            self.model.update(cx, |m, cx| if redo { m.redo(cx) } else { m.undo(cx) });
-            self.page.update(cx, |p, cx| p.refresh(cx));
-        } else {
-            self.flash_status(tr!("This change moved a cut between two files: undo it in the other file first"), cx);
+        self.model.update(cx, |m, cx| if redo { m.redo(cx) } else { m.undo(cx) });
+        self.page.update(cx, |p, cx| p.refresh(cx));
+        if cross.replace {
+            self.save_parked_paths(&paths, cx);
+            if self.model.read(cx).path.is_some() {
+                self.save_to_current(window, cx);
+            }
+            if self.find.is_some() {
+                self.refind_all(window, cx);
+            }
         }
         cx.notify();
     }

@@ -46,6 +46,8 @@ pub struct Workspace {
     pub(crate) journaled_version: u64,
     pub(crate) status: Option<(SharedString, Instant)>,
     pub(crate) status_reveal: Option<PathBuf>,
+    /// The status line offers Undo (a Replace All across the book).
+    pub(crate) status_undo: bool,
     pub(crate) find: Option<Entity<FindBar>>,
     /// Of the find bar last closed: ⌘G and ⇧⌘G go on with it, ⌘E sets it.
     last_find: String,
@@ -167,6 +169,7 @@ impl Workspace {
             journaled_version: 0,
             status: None,
             status_reveal: None,
+            status_undo: false,
             find: None,
             last_find: String::new(),
             find_opts: FindOptions::default(),
@@ -284,7 +287,7 @@ impl Workspace {
                     self.flash_status(tr!("--- for a scene break"), cx);
                 }
             }
-            ViewEvent::LinkedHistory { link, redo } => self.linked_history(*link, *redo, cx),
+            ViewEvent::LinkedHistory { link, redo } => self.linked_history(*link, *redo, window, cx),
             ViewEvent::PointerMoved => {
                 if self.typing {
                     self.typing = false;
@@ -426,6 +429,7 @@ impl Workspace {
     pub(crate) fn flash_status_for(&mut self, msg: impl Into<SharedString>, ms: u64, cx: &mut Context<Self>) {
         self.status = Some((msg.into(), Instant::now()));
         self.status_reveal = None;
+        self.status_undo = false;
         self.status_held = false;
         cx.notify();
         let t = cx.spawn(async move |this, cx| {
@@ -932,6 +936,11 @@ impl Workspace {
         }
     }
 
+    /// The page's matches again, and the rest of the project's off the UI thread.
+    pub(crate) fn refind_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refind(false, true, window, cx);
+    }
+
     /// The page's matches again, the project left alone.
     fn research(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.refind(false, false, window, cx);
@@ -980,7 +989,11 @@ impl Workspace {
             (place, found, self.page_label(cx), skipped)
         };
         let from = (!at_drawer).then(|| self.page.read(cx).selection().start);
+        let page_file = Place::File(self.model.read(cx).path.clone().unwrap_or_default());
+        let page_replaceable = if in_project && scope == Scope::Project { find::replaceable(&Searchable::of(&self.model.read(cx).doc, false), &q, &o).len() } else { 0 };
         bar.update(cx, |b, cx| {
+            b.page_file = page_file;
+            b.page_replaceable = page_replaceable;
             b.place_label = label;
             b.skipped = skipped;
             b.set_spots(place, found, if jump { from } else { None });
@@ -1193,6 +1206,12 @@ impl Workspace {
                 }
                 self.refind(false, false, window, cx);
                 self.find_move(true, window, cx);
+            }
+            FindEvent::ReplaceAll if bar.read(cx).scope == Scope::Project && self.project.is_some() => {
+                let with = bar.read(cx).replacement.read(cx).field_text().to_string();
+                if !bar.read(cx).searching {
+                    self.replace_in_book(&with, window, cx);
+                }
             }
             FindEvent::ReplaceAll => {
                 let with = bar.read(cx).replacement.read(cx).field_text().to_string();
@@ -1916,6 +1935,7 @@ impl Render for Workspace {
         let resize_edges = crate::title_bar::resize_edges(window);
         let status = self.status.as_ref().map(|(s, _)| s.clone());
         let reveal = self.status_reveal.clone();
+        let status_undo = self.status_undo;
         // The update check's line: in the status line's place, never over a status or while typing.
         #[cfg(feature = "updates")]
         let update_line = (status.is_none() && !self.typing).then(|| crate::updates::line(cx)).flatten();
@@ -2480,6 +2500,24 @@ impl Render for Workspace {
                             .on_click(move |_, _, cx| cx.reveal_path(&p))
                             .test_support()
                     }))
+                    .when(status_undo, |d| {
+                        d.child(
+                            div()
+                                .id("status-undo")
+                                .role(Role::Button)
+                                .cursor_pointer()
+                                .text_color(c(theme::accent()))
+                                .hover(|d| d.underline())
+                                .child(tr!("Undo"))
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.status = None;
+                                    this.status_undo = false;
+                                    this.page.update(cx, |p, cx| p.undo(cx));
+                                }))
+                                .test_support(),
+                        )
+                    })
             }))
             .children(update_line.map(|line| {
                 div()

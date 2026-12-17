@@ -546,6 +546,16 @@
     "{n} reemplazo",
     "{n} reemplazos"
   ],
+  "Replaced {n} in {places}": [
+    "{n} reemplazado en {places}",
+    "{n} reemplazados en {places}"
+  ],
+  "{n} changed elsewhere": [
+    "{n} cambiado en otro lugar",
+    "{n} cambiados en otro lugar"
+  ],
+  "All {n} in {places}": "Todo: {n} en {places}",
+  "This replace changed several files: undo the later edits in the others first": "Este reemplazo cambió varios archivos: deshaz primero las ediciones posteriores en los demás",
   "Reset to {style}": "Volver a {style}",
   "Restore#window button": "Restaurar",
   "Revert to Saved": "Volver a la versión guardada",
