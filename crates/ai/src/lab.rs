@@ -69,6 +69,7 @@ impl Pass {
         match found {
             Found::Passive => return "in the active voice: whoever acts is the subject and comes first; the same meaning".into(),
             Found::Echo => return "without the repetition".into(),
+            Found::Splice => return "with the two sentences no longer joined by a bare comma: a full stop, a semicolon, a dash or a joining word, whichever reads best".into(),
             Found::Model | Found::Long => {}
         }
         let because = |s: &str| if note.is_empty() { s.to_string() } else { format!("{s} (why it was marked: {note})") };
@@ -149,6 +150,8 @@ pub enum Found {
     Long,
     Passive,
     Echo,
+    /// Two sentences joined by a comma (English, found without a model; dsky-55uo.3).
+    Splice,
 }
 
 pub const LONG_SENTENCE: usize = 32;

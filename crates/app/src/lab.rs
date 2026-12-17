@@ -554,6 +554,52 @@ pub(crate) fn spelling_fixes(
     out
 }
 
+/// Spacing with no model (dsky-55uo.3): `prose::spacing`'s findings inside the sentences given,
+/// as fixes named for what's wrong, in the text's language (French spaces before ; : ! ?).
+pub(crate) fn spacing_fixes(text: &str, sentences: &[ai::segment::Sentence]) -> Vec<ai::lab::Mark> {
+    let (Some(first), Some(last)) = (sentences.first(), sentences.last()) else { return Vec::new() };
+    let span = first.range.start..last.range.end;
+    let body: String = text.chars().skip(span.start).take(span.len()).collect();
+    let lang = prose::detect(&body).or_else(|| prose::detect(text)).unwrap_or(prose::Lang::En);
+    prose::spacing(text, lang)
+        .into_iter()
+        .filter(|f| span.start <= f.range.start && f.range.end <= span.end)
+        .map(|f| {
+            let note: String = match f.kind {
+                prose::Spacing::Before(',') => tr!("space before a comma").into(),
+                prose::Spacing::Before('.') => tr!("space before a full stop").into(),
+                prose::Spacing::Before(mark) => tr!("space before {mark}", mark = mark),
+                prose::Spacing::AfterComma => tr!("no space after a comma").into(),
+                prose::Spacing::Double => tr!("two spaces").into(),
+            };
+            ai::lab::Mark { range: f.range, note, fix: Some(f.fix), found: Default::default() }
+        })
+        .collect()
+}
+
+/// `marks` and the spacing fixes that don't touch any of them.
+pub(crate) fn with_spacing(mut marks: Vec<ai::lab::Mark>, spacing: Vec<ai::lab::Mark>) -> Vec<ai::lab::Mark> {
+    let clear: Vec<ai::lab::Mark> = spacing.into_iter().filter(|s| !marks.iter().any(|m| m.range.start < s.range.end && s.range.start < m.range.end)).collect();
+    marks.extend(clear);
+    marks.sort_by_key(|m| m.range.start);
+    marks
+}
+
+/// Comma splices (dsky-55uo.3): English sentences joining two whole ones with a comma, unless
+/// already marked.
+pub(crate) fn splice_marks(text: &str, sentences: &[ai::segment::Sentence], marked: &[ai::lab::Mark]) -> Vec<ai::lab::Mark> {
+    let (Some(first), Some(last)) = (sentences.first(), sentences.last()) else { return Vec::new() };
+    let body: String = text.chars().skip(first.range.start).take(last.range.end - first.range.start).collect();
+    if prose::detect(&body).or_else(|| prose::detect(text)) != Some(prose::Lang::En) {
+        return Vec::new();
+    }
+    sentences
+        .iter()
+        .filter(|s| !marked.iter().any(|m| m.range == s.range) && prose::comma_splice(&s.text, prose::Lang::En))
+        .map(|s| ai::lab::Mark { range: s.range.clone(), note: tr!("Two sentences joined by a comma.").into(), fix: None, found: ai::lab::Found::Splice })
+        .collect()
+}
+
 /// Where `quote` is now, nearest to `old`.
 /// The text either side of `range`, as far as an idea could repeat it.
 pub(crate) fn near(text: &[char], range: &Range<usize>) -> (String, String) {
@@ -815,7 +861,7 @@ impl Workspace {
             Some(Err(e)) => return self.lab_failed(e, ServiceKind::OpenRouter, cx),
             None if pass == Pass::Mistakes => {
                 let marks = spelling_fixes(&text, &sentences, |t| crate::spell::Spelling::misspelled(cx, t), |w| crate::spell::Spelling::guesses(cx, w));
-                return self.apply_mistakes(marks, &text, cx);
+                return self.apply_mistakes(with_spacing(marks, spacing_fixes(&text, &sentences)), &text, cx);
             }
             None => return self.local_pass(pass, &text, &sentences, cx),
         };
@@ -827,6 +873,8 @@ impl Workspace {
         let found = self.found_on_mac(pass, &text, &sentences, cx);
         let beside = !found.is_empty() && self.show_marks(pass, found, &text, cx);
         let req = ai::lab::request(pass, &m.model, title.as_deref(), &sentences);
+        // The model's fixes, and the spacing it missed.
+        let spacing = if pass == Pass::Mistakes { spacing_fixes(&text, &sentences) } else { Vec::new() };
         self.start_lab_request(pass.working_label(), crate::assist::model_label(&m, cx), cx, move |cancel| Reply::Pass(pass, ai::client::chat(&ep, &req, cancel)), move |this, reply, cx| {
             let Reply::Pass(pass, r) = reply else { return };
             let kind = this.lab_kind(cx);
@@ -834,7 +882,7 @@ impl Workspace {
                 let chars: Vec<char> = text.chars().collect();
                 ai::lab::parse(pass, &reply, &sentences, &chars)
             }) {
-                Ok(marks) if pass == Pass::Mistakes => this.apply_mistakes(marks, &text, cx),
+                Ok(marks) if pass == Pass::Mistakes => this.apply_mistakes(with_spacing(marks, spacing), &text, cx),
                 Ok(marks) if pass != Pass::Mistakes && this.lab.marks.is_some() => this.join_marks(marks, &text, cx),
                 Ok(marks) => {
                     this.show_marks(pass, marks, &text, cx);
@@ -1052,6 +1100,8 @@ impl Workspace {
                 let long = ai::lab::long_sentences(sentences);
                 let mut found = passive_sentences(text, sentences, &long);
                 found.extend(long);
+                let splices = splice_marks(text, sentences, &found);
+                found.extend(splices);
                 found.sort_by_key(|m| m.range.start);
                 found
             }

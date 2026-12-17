@@ -255,8 +255,9 @@ the next.
 Translate, each saying what it does. Choose one and press its Run; ↑↓ and ↩, or 1–5, from the keyboard. The three
 passes work without a model too, on what the app finds on its own: Fix mistakes takes the spell
 checker's first guess for each word it doesn't know (not in code or addresses, and not a
-capitalised name the text uses three times), Hard to read marks long and passive sentences, Word
-choice echoes. Trim and Translate wait until you set one up.
+capitalised name the text uses three times) and fixes spacing (a space before a comma or a full
+stop, none after a comma, two between words), Hard to read marks long and passive sentences and,
+in English, two sentences joined by a comma, Word choice echoes. Trim and Translate wait until you set one up.
 
 ![The Review tab: Fix mistakes, Hard to read, Word choice, Trim and Translate](docs/screens/ai-menu.png)
 

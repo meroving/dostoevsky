@@ -223,6 +223,7 @@ fn kind(pass: Pass, found: ai::lab::Found) -> Option<&'static str> {
         Pass::HardToRead => Some(match found {
             ai::lab::Found::Long => tr!("long"),
             ai::lab::Found::Passive => tr!("passive"),
+            ai::lab::Found::Splice => tr!("comma splice"),
             _ => tr!("tangled"),
         }),
         Pass::Tone => (found == ai::lab::Found::Echo).then(|| tr!("echo")),
@@ -304,16 +305,19 @@ impl Workspace {
         let passive = {
             let text = self.model.read(cx).doc.text();
             let body: String = text.chars().skip(range.start).take(range.len()).collect();
-            prose::detect(&body).or_else(|| prose::detect(&text)).is_some_and(prose::reads_passive)
+            prose::detect(&body).or_else(|| prose::detect(&text))
         };
+        let english = passive == Some(prose::Lang::En);
+        let passive = passive.is_some_and(prose::reads_passive);
         let rows = state.rows();
         let lit = self.lab.at;
         let hint = |p: Pass| -> SharedString {
             let base: SharedString = match (state, p) {
+                (AiState::Off, Pass::HardToRead) if english => tr!("Long or passive sentences, comma splices").into(),
                 (AiState::Off, Pass::HardToRead) if passive => tr!("Long or passive sentences").into(),
                 (AiState::Off, Pass::HardToRead) => tr!("Long sentences").into(),
                 (AiState::Off, Pass::Tone) => tr!("Words that echo").into(),
-                (AiState::Off, Pass::Mistakes) => tr!("Misspelled words").into(),
+                (AiState::Off, Pass::Mistakes) => tr!("Misspelled words and spacing").into(),
                 _ => p.menu_hint().into(),
             };
             match ease {
@@ -328,7 +332,7 @@ impl Workspace {
                 (_, Some(Pass::HardToRead)) if passive => Some(tr!("long and passive only")),
                 (_, Some(Pass::HardToRead)) => Some(tr!("long ones only")),
                 (_, Some(Pass::Tone)) => Some(tr!("echoes only")),
-                (_, Some(Pass::Mistakes)) => Some(tr!("spelling only")),
+                (_, Some(Pass::Mistakes)) => Some(tr!("spelling and spacing only")),
                 _ => Some(tr!("needs AI")),
             }
         };

@@ -1634,6 +1634,27 @@ fn fix_mistakes_without_a_model() {
     assert_eq!(ui.text(), doc, "one undo step");
 }
 
+/// dsky-55uo.3: with no model Fix mistakes fixes spacing too, and Hard to read marks a comma splice.
+#[test]
+fn spacing_and_comma_splices_without_a_model() {
+    let doc = "It was the end , she said. The rain,wind and dark came at  last.\n\nIt was late, we went home.\n";
+    let mut ui = Ui::open(doc);
+    ui.use_dictionary("it was the end she said rain wind and dark came at last late we went home");
+    ui.keys("alt-cmd-l");
+    ui.keys("1");
+    assert!(ui.text().starts_with("It was the end, she said. The rain, wind and dark came at last."), "{}", ui.text());
+    assert_eq!(ui.groups().len(), 3, "one word group each, to settle");
+    ui.keys("cmd-z");
+    assert_eq!(ui.text(), doc, "one undo step");
+
+    let mut ui = Ui::open(doc);
+    ui.use_dictionary("it was the end she said rain wind and dark came at last late we went home");
+    ui.keys("alt-cmd-l");
+    ui.keys("2");
+    let found: Vec<ai::lab::Found> = ui.read(|ws, _| ws.lab.marks.as_ref().map(|m| m.items.iter().map(|k| k.found).collect()).unwrap_or_default());
+    assert_eq!(found, [ai::lab::Found::Splice], "It was late, we went home.");
+}
+
 /// dsky-vvw.16: the selection bar's AI button, with a model only, and its menu.
 #[test]
 fn the_selection_bar_has_ai_tasks() {
