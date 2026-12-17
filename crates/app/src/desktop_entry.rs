@@ -257,7 +257,7 @@ mod tests {
         assert!(!integrated(&img, &d));
         let mut md = Fake { now: None, list: d.home.join("mimeapps.list") };
         let a = add(&img, &d, &mut md).unwrap();
-        let to = d.home.join("Applications/Dostoevsky.AppImage");
+        let to = d.home.join("Applications").join("Dostoevsky.AppImage");
         assert_eq!(a, Added { appimage: to.clone(), moved: true });
         assert!(to.exists() && !img.exists(), "moved out of Downloads");
         let entry = std::fs::read_to_string(d.data.join(format!("applications/{ID}.desktop"))).unwrap();
