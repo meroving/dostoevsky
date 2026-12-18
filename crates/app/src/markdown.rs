@@ -1,5 +1,5 @@
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use rustc_hash::{FxHashMap, FxHasher};
+use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -36,19 +36,19 @@ pub struct LineStyle {
 
 #[cfg(test)]
 pub fn style_lines<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<LineStyle> {
-    style_lines_cached(lines, &mut HashMap::new())
+    style_lines_cached(lines, &mut FxHashMap::default())
 }
 
 /// Cache keyed by line text and fence state; replaced by the lines seen this time.
 pub fn style_lines_cached<'a>(
     lines: impl Iterator<Item = &'a str>,
-    cache: &mut HashMap<u64, LineStyle>,
+    cache: &mut FxHashMap<u64, LineStyle>,
 ) -> Vec<LineStyle> {
     let mut in_fence = false;
-    let mut next = HashMap::with_capacity(cache.len());
+    let mut next = FxHashMap::with_capacity_and_hasher(cache.len(), Default::default());
     let out = lines
         .map(|l| {
-            let mut h = DefaultHasher::new();
+            let mut h = FxHasher::default();
             (l, in_fence).hash(&mut h);
             let key = h.finish();
             let style = match cache.get(&key) {

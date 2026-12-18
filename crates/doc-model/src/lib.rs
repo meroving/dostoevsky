@@ -4,7 +4,7 @@
 pub mod snapshot;
 mod tree;
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::fmt;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -2390,7 +2390,7 @@ impl Document {
     /// Used by tests; cheap enough for debug builds.
     #[doc(hidden)]
     pub fn check_invariants(&self) -> Result<(), String> {
-        let mut ids = HashSet::new();
+        let mut ids = FxHashSet::default();
         self.state.page.check("page", &mut ids, true, true)?;
         for (i, n) in self.state.notes.iter().enumerate() {
             if !ids.insert(n.id.0) {

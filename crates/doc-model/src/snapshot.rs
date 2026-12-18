@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -213,7 +213,7 @@ impl DocTree {
 
 /// Comment ids renumbered 1, 2, 3… in document order, so equal documents give equal snapshots.
 #[derive(Default)]
-pub(crate) struct CommentNumbers(HashMap<CommentId, u64>);
+pub(crate) struct CommentNumbers(FxHashMap<CommentId, u64>);
 
 impl CommentNumbers {
     fn of(&mut self, id: CommentId) -> u64 {
@@ -261,10 +261,10 @@ pub(crate) fn from_container(c: &Container, nums: &mut CommentNumbers) -> Vec<Tr
 
 /// Group ids are kept when unique; duplicates and all variants get fresh ids above the largest.
 pub(crate) struct Builder {
-    seen: HashSet<u64>,
+    seen: FxHashSet<u64>,
     pub(crate) next_id: u64,
     /// Tree comment id → fresh document id.
-    comments: HashMap<u64, u64>,
+    comments: FxHashMap<u64, u64>,
 }
 
 impl Builder {
@@ -289,9 +289,9 @@ impl Builder {
             max_id(&n.content, &mut m);
         }
         Builder {
-            seen: HashSet::new(),
+            seen: FxHashSet::default(),
             next_id: m,
-            comments: HashMap::new(),
+            comments: FxHashMap::default(),
         }
     }
 

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::ops::Range;
 
 use doc_model::{Carried, CutId, CutPlace, EditError, Place};
@@ -29,7 +29,7 @@ pub enum TraceOp {
 
 /// Undo steps spanning several chapters, by link.
 #[derive(Default)]
-pub struct CrossLinks(pub HashMap<u64, Cross>);
+pub struct CrossLinks(pub FxHashMap<u64, Cross>);
 
 /// The documents (uids) holding a part of one step, and what made it.
 #[derive(Clone, Debug)]

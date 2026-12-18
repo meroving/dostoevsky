@@ -2,13 +2,13 @@
 //! `DOSTOEVSKY_SECRETS=memory` (or `cfg(test)`) keeps them in memory.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 const KEYCHAIN_SERVICE: &str = "Dostoevsky AI";
 
 thread_local! {
     /// Per thread, so tests running in parallel don't see each other's keys.
-    static MEMORY: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+    static MEMORY: RefCell<FxHashMap<String, String>> = RefCell::new(FxHashMap::default());
 }
 
 fn in_memory() -> bool {

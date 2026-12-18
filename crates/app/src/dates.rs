@@ -81,8 +81,8 @@ pub fn says(text: &str, year: i32, month: u32, day: u32) -> bool {
         return false;
     }
     let Some(at) = noon(year, month, day) else { return false };
-    let mut known = std::collections::HashSet::new();
-    let mut months = std::collections::HashSet::new();
+    let mut known = rustc_hash::FxHashSet::default();
+    let mut months = rustc_hash::FxHashSet::default();
     for lang in Lang::ALL {
         for form in Form::ALL {
             known.extend(words(&platform::format(lang, form.template(), true, at)));
@@ -108,14 +108,14 @@ mod platform {
     use objc2::AllocAnyThread as _;
     use objc2_foundation::{NSCalendar, NSCalendarIdentifierGregorian, NSDate, NSDateFormatter, NSLocale, NSString, NSTimeZone};
     use std::cell::RefCell;
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     /// (language, pattern, whether it's a template).
     type Key = (Lang, &'static str, bool);
 
     thread_local! {
         /// A formatter costs more to make than to use; the journal list asks for thousands.
-        static FORMATTERS: RefCell<HashMap<Key, Retained<NSDateFormatter>>> = RefCell::new(HashMap::new());
+        static FORMATTERS: RefCell<FxHashMap<Key, Retained<NSDateFormatter>>> = RefCell::new(FxHashMap::default());
     }
 
     /// The UI's language with the Mac's region: English on a Mac set to Russia writes 23 November.
@@ -164,7 +164,7 @@ use icu as platform;
 #[cfg(any(not(target_os = "macos"), test))]
 mod icu {
     use std::cell::RefCell;
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     use icu_calendar::{Date, Gregorian};
     use icu_datetime::FixedCalendarDateTimeFormatter as Formatter;
@@ -187,7 +187,7 @@ mod icu {
 
     thread_local! {
         /// The journal list asks for thousands.
-        static FORMATTERS: RefCell<HashMap<Key, Option<Fmt>>> = RefCell::new(HashMap::new());
+        static FORMATTERS: RefCell<FxHashMap<Key, Option<Fmt>>> = RefCell::new(FxHashMap::default());
     }
 
     /// The region dates follow: the locale's, as `en_US.UTF-8` names it. Tests use Britain's.

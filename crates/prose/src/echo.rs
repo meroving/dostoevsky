@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Range;
 
 use english::is_word_char;
@@ -26,8 +26,8 @@ const AUXILIARIES: &[&str] = &[
 
 /// `skip`: dictionary forms that never echo (the title's). In languages the tagger can't read,
 /// the commonest words and anything under four letters never echo.
-pub fn echoes(tokens: &[Token], lang: Lang, skip: &HashSet<String>) -> Vec<Echo> {
-    let mut last: HashMap<String, (usize, &Token)> = HashMap::new();
+pub fn echoes(tokens: &[Token], lang: Lang, skip: &FxHashSet<String>) -> Vec<Echo> {
+    let mut last: FxHashMap<String, (usize, &Token)> = FxHashMap::default();
     let mut out = Vec::new();
     for (i, t) in tokens.iter().enumerate() {
         let base = t.base();
@@ -107,7 +107,7 @@ mod tests {
             ("and", Class::Conjunction, "and"),
             ("the", Class::Determiner, "the"),
         ]);
-        let e = echoes(&text, Lang::En, &HashSet::new());
+        let e = echoes(&text, Lang::En, &FxHashSet::default());
         assert_eq!(e.len(), 1, "{e:?}");
         assert_eq!((e[0].first_word.as_str(), e[0].word.as_str(), e[0].between), ("word", "words", 3));
     }
@@ -126,7 +126,7 @@ mod tests {
             ("Keep", Class::Verb, "keep"),
             ("keep", Class::Verb, "keep"),
         ]);
-        let skip: HashSet<String> = ["keep".to_string()].into();
+        let skip: FxHashSet<String> = FxHashSet::from_iter(["keep".to_string()]);
         assert!(echoes(&text, Lang::En, &skip).is_empty(), "names, auxiliaries, short words, the title's words");
     }
 
@@ -137,13 +137,13 @@ mod tests {
             text.push(t(100 + i * 5, "and", Class::Conjunction, Some("and")));
         }
         text.push(t(1000, "chose", Class::Verb, Some("choose")));
-        assert!(echoes(&text, Lang::En, &HashSet::new()).is_empty(), "{} words apart", ECHO_WINDOW);
+        assert!(echoes(&text, Lang::En, &FxHashSet::default()).is_empty(), "{} words apart", ECHO_WINDOW);
     }
 
     #[test]
     fn untagged_languages_echo_by_spelling() {
         let text = "La scrittura viene dalla scelta, e la scelta viene presto.";
-        let e = echoes(&plain_tokens(text), Lang::It, &HashSet::new());
+        let e = echoes(&plain_tokens(text), Lang::It, &FxHashSet::default());
         let words: Vec<&str> = e.iter().map(|e| e.word.as_str()).collect();
         assert_eq!(words, ["scelta", "viene"]);
     }

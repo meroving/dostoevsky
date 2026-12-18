@@ -1,4 +1,4 @@
-use std::collections::hash_map::DefaultHasher;
+use rustc_hash::FxHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::{self, Write};
@@ -125,7 +125,7 @@ fn write_beside(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 pub(crate) fn path_key(path: &Path) -> String {
-    let mut h = DefaultHasher::new();
+    let mut h = FxHasher::default();
     path.hash(&mut h);
     format!("{:016x}", h.finish())
 }

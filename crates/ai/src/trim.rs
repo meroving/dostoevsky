@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::ops::Range;
 
 use serde_json::{json, Value};
@@ -87,7 +87,7 @@ pub fn parse(reply: &str, sentences: &[Sentence], text: &[char]) -> Result<Vec<C
 
 /// Indices into `cuts` (rank order) that make `percent` of `total` words within ±2%, skipping
 /// `kept`; else rank order plus the smallest cut that reaches the level.
-pub fn pick(cuts: &[Cut], total: usize, percent: usize, kept: &HashSet<usize>) -> Vec<usize> {
+pub fn pick(cuts: &[Cut], total: usize, percent: usize, kept: &FxHashSet<usize>) -> Vec<usize> {
     let target = total * percent / 100;
     if target == 0 {
         return Vec::new();
@@ -96,7 +96,7 @@ pub fn pick(cuts: &[Cut], total: usize, percent: usize, kept: &HashSet<usize>) -
     within(cuts, target, target + slack, kept).unwrap_or_else(|| greedy(cuts, target, slack, kept))
 }
 
-fn within(cuts: &[Cut], lo: usize, hi: usize, kept: &HashSet<usize>) -> Option<Vec<usize>> {
+fn within(cuts: &[Cut], lo: usize, hi: usize, kept: &FxHashSet<usize>) -> Option<Vec<usize>> {
     let items: Vec<usize> = (0..cuts.len()).filter(|i| !kept.contains(i) && cuts[*i].words > 0 && cuts[*i].words <= hi).collect();
     if items.len() > 400 || hi > 50_000 {
         return None;
@@ -134,7 +134,7 @@ fn within(cuts: &[Cut], lo: usize, hi: usize, kept: &HashSet<usize>) -> Option<V
     (sum >= lo && sum <= hi).then_some(out)
 }
 
-fn greedy(cuts: &[Cut], target: usize, slack: usize, kept: &HashSet<usize>) -> Vec<usize> {
+fn greedy(cuts: &[Cut], target: usize, slack: usize, kept: &FxHashSet<usize>) -> Vec<usize> {
     let mut words = 0;
     let mut out = Vec::new();
     for (i, c) in cuts.iter().enumerate() {
@@ -186,10 +186,10 @@ mod tests {
         assert_eq!(c[cuts[0].range.clone()].iter().collect::<String>(), "quietly ");
         let total = word_count(&s);
         assert_eq!(total, 19);
-        assert_eq!(pick(&cuts, total, 0, &HashSet::new()), Vec::<usize>::new());
-        assert_eq!(pick(&cuts, total, 10, &HashSet::new()), [0]);
-        assert_eq!(pick(&cuts, total, 20, &HashSet::new()), [0, 1, 2]);
-        let kept: HashSet<usize> = [0].into();
+        assert_eq!(pick(&cuts, total, 0, &FxHashSet::default()), Vec::<usize>::new());
+        assert_eq!(pick(&cuts, total, 10, &FxHashSet::default()), [0]);
+        assert_eq!(pick(&cuts, total, 20, &FxHashSet::default()), [0, 1, 2]);
+        let kept: FxHashSet<usize> = FxHashSet::from_iter([0]);
         assert_eq!(pick(&cuts, total, 10, &kept), [1]);
         assert_eq!(words_cut(&cuts, &[1, 2]), 4);
     }

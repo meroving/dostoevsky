@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn every_kind_has_its_own_slug_and_keyed_ones_a_page() {
-        let slugs: std::collections::HashSet<_> = ServiceKind::ALL.iter().map(|k| k.slug()).collect();
+        let slugs: rustc_hash::FxHashSet<_> = ServiceKind::ALL.iter().map(|k| k.slug()).collect();
         assert_eq!(slugs.len(), ServiceKind::ALL.len());
         for k in ServiceKind::ALL {
             assert_eq!(k.key_page().is_some(), k.needs_key() && k != ServiceKind::OpenRouter, "{k:?}");

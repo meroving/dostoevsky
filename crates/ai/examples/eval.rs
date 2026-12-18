@@ -1,7 +1,7 @@
 //! Runs the real prompts against a real service and reports what came back.
 //! It spends money, so nothing runs it automatically.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
@@ -140,7 +140,7 @@ fn main() {
             let avail: usize = cuts.iter().map(|c| c.words).sum();
             println!("trim  {:.1} s  {} cuts, {avail} of {total} words available", t.elapsed().as_secs_f32(), cuts.len());
             for pc in trim::LEVELS.iter().skip(1) {
-                let picked = trim::pick(&cuts, total, *pc, &HashSet::new());
+                let picked = trim::pick(&cuts, total, *pc, &FxHashSet::default());
                 let cut = trim::words_cut(&cuts, &picked);
                 println!("  −{pc:>2}%  {cut} words ({:.0}%)", cut as f32 * 100. / total as f32);
             }

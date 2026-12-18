@@ -3,7 +3,7 @@
 //! (Liberation Serif for Times New Roman, and so on), and last in a bundled face of the same
 //! kind. A page always embeds real outlines: nothing falls to a face the PDF never names.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -70,7 +70,7 @@ pub struct FaceRec {
 #[derive(Default)]
 struct System {
     faces: Vec<SystemFace>,
-    by_family: HashMap<String, Vec<usize>>,
+    by_family: FxHashMap<String, Vec<usize>>,
 }
 
 struct SystemFace {
@@ -80,11 +80,11 @@ struct SystemFace {
 
 pub struct Fonts {
     bundled: Vec<Font>,
-    families: HashMap<String, Vec<Font>>,
+    families: FxHashMap<String, Vec<Font>>,
     /// The system's font folders, read the first time a family isn't bundled.
     system: OnceLock<Option<System>>,
     /// System faces already opened, by their place in the list; `None` for one that won't embed.
-    loaded: Mutex<HashMap<usize, Option<Font>>>,
+    loaded: Mutex<FxHashMap<usize, Option<Font>>>,
 }
 
 /// Where each system keeps fonts, a user's own first.
@@ -124,11 +124,11 @@ impl Fonts {
     /// kept for as long as the app runs, so they must live as long too.
     pub fn new(bundled: &[&'static [u8]]) -> Fonts {
         let bundled: Vec<Font> = bundled.iter().flat_map(|data| load(data)).collect();
-        let mut families: HashMap<String, Vec<Font>> = HashMap::new();
+        let mut families: FxHashMap<String, Vec<Font>> = FxHashMap::default();
         for font in &bundled {
             families.entry(font.rec.family.clone()).or_default().push(*font);
         }
-        Fonts { bundled, families, system: OnceLock::new(), loaded: Mutex::new(HashMap::new()) }
+        Fonts { bundled, families, system: OnceLock::new(), loaded: Mutex::new(FxHashMap::default()) }
     }
 
     /// The face for a family and style: its own, a stand-in's, or a bundled face of the same kind.

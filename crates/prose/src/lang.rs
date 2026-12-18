@@ -117,7 +117,7 @@ pub fn detect_code(text: &str) -> Option<&'static str> {
     let mut scripts: [usize; 11] = [0; 11];
     const SCRIPT: [&str; 11] = ["el", "he", "ar", "hy", "ka", "hi", "th", "ko", "ja", "zh", "cyr"];
     let mut letters = 0usize;
-    let mut marks: std::collections::HashMap<&'static str, usize> = std::collections::HashMap::new();
+    let mut marks: rustc_hash::FxHashMap<&'static str, usize> = rustc_hash::FxHashMap::default();
     for c in text.chars().filter(|c| c.is_alphabetic()) {
         letters += 1;
         let k = match c as u32 {

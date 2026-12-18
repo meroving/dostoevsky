@@ -1,7 +1,7 @@
 //! A page as a bitmap, for the Export sheet's preview: the laid-out page drawn straight from its
 //! glyphs' outlines, so the preview shows what the PDF holds without reading the PDF back.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder};
 use tiny_skia::{FillRule, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform};
@@ -26,7 +26,7 @@ pub fn rasterize(doc: &Document, index: usize, width: u32) -> Option<Bitmap> {
     let height = (doc.height * scale).round().max(1.) as u32;
     let mut pixmap = Pixmap::new(width, height)?;
     pixmap.fill(tiny_skia::Color::WHITE);
-    let mut outlines: HashMap<(Font, u16), Option<Path>> = HashMap::new();
+    let mut outlines: FxHashMap<(Font, u16), Option<Path>> = FxHashMap::default();
     for item in &page.items {
         match item {
             Item::Rule { x1, y, x2, width, ink } => {

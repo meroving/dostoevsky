@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -44,13 +44,13 @@ pub fn passive_sentences(text: &str, sentences: &[ai::segment::Sentence], long: 
 /// left out (a text about keeping words says “keep”).
 pub struct EchoReader {
     lang: prose::Lang,
-    skip: HashSet<String>,
+    skip: FxHashSet<String>,
 }
 
 impl EchoReader {
     pub fn new(body: &str, text: &str, title: Option<&str>) -> Option<Self> {
         let lang = prose::detect(body).or_else(|| prose::detect(text))?;
-        let mut r = EchoReader { lang, skip: HashSet::new() };
+        let mut r = EchoReader { lang, skip: FxHashSet::default() };
         if let Some(title) = title {
             for t in r.tokens(title) {
                 r.skip.insert(t.word.to_lowercase());
@@ -118,7 +118,7 @@ pub fn reads_clean(text: &[char], v: &ai::lab::WordVersion, mark: &Range<usize>,
     let (old_r, new_r) = (start..v.range.end - w.start, start..start + v.text.chars().count());
     let touches = |e: &prose::Echo, r: &Range<usize>| [&e.first, &e.again].iter().any(|x| x.start < r.end && r.start < x.end);
     let old_tokens = reader.tokens(&was);
-    let mut allowed: HashSet<String> = reader.echoes(&old_tokens).into_iter().filter(|(e, _)| touches(e, &old_r)).map(|(_, b)| b).collect();
+    let mut allowed: FxHashSet<String> = reader.echoes(&old_tokens).into_iter().filter(|(e, _)| touches(e, &old_r)).map(|(_, b)| b).collect();
     if echo {
         let at = mark.start.saturating_sub(w.start);
         if let Some(t) = old_tokens.iter().find(|t| t.range.start <= at && at < t.range.end) {
@@ -192,23 +192,23 @@ pub struct Trim {
     pub total: usize,
     /// Percent of `total` to cut, 0 to `ai::trim::MAX`.
     pub percent: usize,
-    pub kept: HashSet<usize>,
+    pub kept: FxHashSet<usize>,
     /// Cuts whose words were rewritten: they no longer show anywhere.
-    pub gone: HashSet<usize>,
+    pub gone: FxHashSet<usize>,
     /// The list's current row, an index into `list()`.
     pub at: usize,
 }
 
 impl Trim {
     pub fn new(cuts: Vec<Cut>, total: usize, percent: usize) -> Self {
-        Trim { cuts, total, percent, kept: HashSet::new(), gone: HashSet::new(), at: 0 }
+        Trim { cuts, total, percent, kept: FxHashSet::default(), gone: FxHashSet::default(), at: 0 }
     }
 
     /// Indices into `cuts`, in rank order.
     pub fn showing(&self) -> Vec<usize> {
         let pc = self.percent;
         let ranked: Vec<ai::trim::Cut> = self.cuts.iter().map(|c| ai::trim::Cut { range: c.range.clone(), words: c.words }).collect();
-        let skip: HashSet<usize> = self.kept.union(&self.gone).copied().collect();
+        let skip: FxHashSet<usize> = self.kept.union(&self.gone).copied().collect();
         ai::trim::pick(&ranked, self.total, pc, &skip)
     }
 
@@ -514,7 +514,7 @@ pub(crate) fn spelling_fixes(
     if let Some(start) = open {
         fenced.push(start..chars.len());
     }
-    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut counts: rustc_hash::FxHashMap<String, usize> = rustc_hash::FxHashMap::default();
     let mut count_of = |word: &str| -> usize {
         if counts.is_empty() {
             for w in text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’')).filter(|w| !w.is_empty()) {

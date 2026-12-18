@@ -7,4 +7,5 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustc-hash = "2.1"
 serde_json = "1"

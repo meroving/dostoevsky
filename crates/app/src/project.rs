@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+use rustc_hash::FxHashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -538,7 +539,7 @@ fn guess_notes(root: &Path, entries: &[Entry], kind: Kind) -> Option<String> {
         parts.next().map(|_| first.to_string_lossy().into_owned())
     };
     let mut candidates: Vec<String> = Vec::new();
-    let mut ruled_out: HashSet<String> = HashSet::new();
+    let mut ruled_out: FxHashSet<String> = FxHashSet::default();
     for e in entries {
         let Some(dir) = top(e) else { continue };
         let main = match kind {
@@ -945,8 +946,8 @@ pub fn unused(path: &Path) -> PathBuf {
 pub fn apply(renames: &[Rename]) -> io::Result<()> {
     // A save on its way would land under the old name after the move.
     crate::files::wait_for_writes(None);
-    let leaving: HashSet<&Path> = renames.iter().map(|r| r.from.as_path()).collect();
-    let mut targets = HashSet::new();
+    let leaving: FxHashSet<&Path> = renames.iter().map(|r| r.from.as_path()).collect();
+    let mut targets = FxHashSet::default();
     for r in renames {
         // Changing only the case of a name lands on itself on a case-insensitive disk.
         let itself = r.to.as_os_str().eq_ignore_ascii_case(r.from.as_os_str());

@@ -1,14 +1,14 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
 /// A language as `prose::CODES` names it (dsky-25vo).
 type Code = &'static str;
 
-type Cache = HashMap<(Code, String), Rc<[usize]>>;
+type Cache = FxHashMap<(Code, String), Rc<[usize]>>;
 
 thread_local! {
-    static WORDS: RefCell<Cache> = RefCell::new(HashMap::new());
+    static WORDS: RefCell<Cache> = RefCell::new(FxHashMap::default());
 }
 
 /// Char indices `word` may break before, ascending; empty without a dictionary for `lang`.
@@ -30,7 +30,7 @@ pub fn breaks(word: &str, lang: Code) -> Rc<[usize]> {
 #[cfg(target_os = "macos")]
 mod sys {
     use std::cell::RefCell;
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
     use std::ffi::c_void;
 
     type CFIndex = isize;
@@ -59,7 +59,7 @@ mod sys {
 
     thread_local! {
         /// `None`: no dictionary.
-        static LOCALES: RefCell<HashMap<&'static str, Option<usize>>> = RefCell::new(HashMap::new());
+        static LOCALES: RefCell<FxHashMap<&'static str, Option<usize>>> = RefCell::new(FxHashMap::default());
     }
 
     fn locale(lang: &'static str) -> Option<Ref> {

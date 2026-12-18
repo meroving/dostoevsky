@@ -8,7 +8,7 @@
 #![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -23,13 +23,13 @@ struct Dictionary {
     dict: spellbook::Dictionary,
     /// The letters of its `TRY` line (else of its words), lowercase: which words its guesses
     /// suit, and which it can spell at all.
-    letters: HashSet<char>,
+    letters: FxHashSet<char>,
 }
 
 pub struct Hunspell {
     dicts: Vec<Dictionary>,
-    learned: RefCell<HashSet<String>>,
-    ignored: RefCell<HashSet<String>>,
+    learned: RefCell<FxHashSet<String>>,
+    ignored: RefCell<FxHashSet<String>>,
     /// Learned words, one a line.
     file: Option<PathBuf>,
 }
@@ -57,7 +57,7 @@ pub fn dictionary_dirs() -> Vec<PathBuf> {
     }
     // Last, so the system's or the writer's own dictionary for the same language wins.
     dirs.extend(bundled_dir());
-    let mut seen = HashSet::new();
+    let mut seen = FxHashSet::default();
     dirs.retain(|d| seen.insert(d.clone()));
     dirs
 }
@@ -105,7 +105,7 @@ pub fn wanted_languages() -> Vec<String> {
     let mut tags = vec![l10n::current().code().to_string()];
     tags.extend(crate::platform::preferred_languages());
     tags.push("en".into());
-    let mut seen = HashSet::new();
+    let mut seen = FxHashSet::default();
     tags.into_iter().map(|t| t.replace('-', "_")).filter(|t| !t.is_empty() && seen.insert(t.to_lowercase())).collect()
 }
 
@@ -125,7 +125,7 @@ impl Hunspell {
         }
         let words = learned.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
         let learned_words = words.lines().map(str::trim).filter(|w| !w.is_empty()).map(String::from).collect();
-        Some(Hunspell { dicts, learned: RefCell::new(learned_words), ignored: RefCell::new(HashSet::new()), file: learned })
+        Some(Hunspell { dicts, learned: RefCell::new(learned_words), ignored: RefCell::new(FxHashSet::default()), file: learned })
     }
 
     /// The dictionaries in use, by name.
@@ -295,13 +295,13 @@ pub(crate) fn pick(found: &[(String, PathBuf)], languages: &[String]) -> Vec<(St
 }
 
 /// A dictionary and its `TRY` letters, read in the encoding its `.aff` names (`SET KOI8-R`).
-fn open(dic: &Path) -> Result<(spellbook::Dictionary, HashSet<char>), String> {
+fn open(dic: &Path) -> Result<(spellbook::Dictionary, FxHashSet<char>), String> {
     let aff_bytes = std::fs::read(dic.with_extension("aff")).map_err(|e| e.to_string())?;
     let dic_bytes = std::fs::read(dic).map_err(|e| e.to_string())?;
     let encoding = encoding_of(&aff_bytes)?;
     let decode = |bytes: &[u8]| encoding.decode(bytes).0.into_owned();
     let (aff, dic) = (decode(&aff_bytes), decode(&dic_bytes));
-    let tried: Option<HashSet<char>> = aff.lines().find_map(|l| l.strip_prefix("TRY")).map(|t| t.trim().to_lowercase().chars().collect());
+    let tried: Option<FxHashSet<char>> = aff.lines().find_map(|l| l.strip_prefix("TRY")).map(|t| t.trim().to_lowercase().chars().collect());
     // No TRY line: the letters its words are written in (past the first line, the count).
     let letters = tried.filter(|l| !l.is_empty()).unwrap_or_else(|| dic.lines().skip(1).flat_map(|l| l.split('/').next().unwrap_or("").chars()).filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect());
     let dict = spellbook::Dictionary::new(&aff, &dic).map_err(|e| e.to_string())?;

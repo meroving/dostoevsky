@@ -1,6 +1,6 @@
 //! Recorded model replies, messy as they come, checked against properties. No network.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use ai::lab::{self, Pass};
 use ai::segment::{self, Sentence};
@@ -79,7 +79,7 @@ fn trims_reach_each_level_without_overshooting_by_more_than_one_cut() {
     }
     let total = segment::word_count(&s);
     for pc in trim::LEVELS.iter().skip(1).copied().chain([5, 17, 35, 45]) {
-        let picked = trim::pick(&cuts, total, pc, &HashSet::new());
+        let picked = trim::pick(&cuts, total, pc, &FxHashSet::default());
         let cut = trim::words_cut(&cuts, &picked);
         let target = total * pc / 100;
         let last = picked.last().map(|&i| cuts[i].words).unwrap_or(0);

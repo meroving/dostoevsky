@@ -549,7 +549,7 @@ fn in_active_workspace(cx: &mut App, f: impl FnOnce(&mut Workspace, &mut Window,
 
 thread_local! {
     /// The actions the app runs wherever the keys are (`register_actions`).
-    static APP_ACTIONS: std::cell::RefCell<std::collections::HashSet<std::any::TypeId>> = Default::default();
+    static APP_ACTIONS: std::cell::RefCell<rustc_hash::FxHashSet<std::any::TypeId>> = Default::default();
 }
 
 /// An action the app runs with or without a window, which no menu greys out.

@@ -1020,12 +1020,12 @@ impl Workspace {
             });
             return;
         }
-        let mut live: std::collections::HashMap<PathBuf, Searchable> = p.parked.iter().map(|(path, k)| (path.clone(), Searchable::of(&k.model.doc, true))).collect();
+        let mut live: rustc_hash::FxHashMap<PathBuf, Searchable> = p.parked.iter().map(|(path, k)| (path.clone(), Searchable::of(&k.model.doc, true))).collect();
         if let Some(path) = self.model.read(cx).path.clone() {
             live.insert(path, Searchable::of(&self.model.read(cx).doc, true));
         }
         let mut jobs = Vec::new();
-        let job = |e: &project::Entry, section: String, live: &mut std::collections::HashMap<PathBuf, Searchable>| {
+        let job = |e: &project::Entry, section: String, live: &mut rustc_hash::FxHashMap<PathBuf, Searchable>| {
             let source = live.remove(&e.path).map_or_else(|| Source::Disk(e.path.clone()), Source::Live);
             let no = e.number.map(|n| n.to_string()).or(e.day.map(project::Day::label)).unwrap_or_default();
             Job { place: Place::File(e.path.clone()), no, label: e.label.clone(), section, source }

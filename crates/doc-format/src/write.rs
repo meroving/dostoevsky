@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use doc_model::snapshot::{content_text, kept_text, TreeComment, TreeCut, TreeGroup, TreeNode, TreeNote};
 use doc_model::{Document, GroupId, Look, Scope, Source};
@@ -105,7 +105,7 @@ fn write(doc: &Document, layer: bool, kept: &Preserved) -> Out {
         kept,
         blocks: &blocks,
         records: Vec::new(),
-        used_variant_fields: HashSet::new(),
+        used_variant_fields: FxHashSet::default(),
         notes: Vec::new(),
         trail,
         trail_taken: trail + 1,
@@ -238,7 +238,7 @@ struct Writer<'a> {
     kept: &'a Preserved,
     blocks: &'a [Block],
     records: Vec<(Key, Value)>,
-    used_variant_fields: HashSet<(GroupId, usize)>,
+    used_variant_fields: FxHashSet<(GroupId, usize)>,
     notes: Vec<NoteOut>,
     /// Where the body's trailing newlines start in the kept text (they become one), and how far
     /// cuts among them have taken them so far.
@@ -575,8 +575,8 @@ impl Writer<'_> {
     /// Verbatim. A detached id that now collides with a live group is renamed, with the `parent`
     /// references inside its records.
     fn kept_records(&mut self, tree: &doc_model::snapshot::DocTree) {
-        let mut taken: HashSet<String> = HashSet::new();
-        fn live(nodes: &[TreeNode], kept: &Preserved, out: &mut HashSet<String>) {
+        let mut taken: FxHashSet<String> = FxHashSet::default();
+        fn live(nodes: &[TreeNode], kept: &Preserved, out: &mut FxHashSet<String>) {
             for n in nodes {
                 match n {
                     TreeNode::Group(g) => {
@@ -596,7 +596,7 @@ impl Writer<'_> {
         }
         for d in &self.kept.detached {
             let mut records = d.records.clone();
-            let mut renames: HashMap<String, String> = HashMap::new();
+            let mut renames: FxHashMap<String, String> = FxHashMap::default();
             for r in &records {
                 if r.get("kind") != Some(&json!("alt")) {
                     continue;
