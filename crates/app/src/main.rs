@@ -3,6 +3,11 @@
 // window; one from a terminal writes its lines there (platform::attach_console, dsky-fbso.21).
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+use mimalloc::MiMalloc;
+
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
+
 mod about;
 mod access;
 mod actions;

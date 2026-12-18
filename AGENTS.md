@@ -8,7 +8,7 @@ When a change is done and verified, commit it at once, without asking and withou
 
 ## Build & Test
 
-Rust is pinned by `rust-toolchain.toml` (1.99.1; gpui-pre needs ≥ 1.95).
+Rust is pinned by `rust-toolchain.toml` (1.100.1; gpui-pre needs ≥ 1.95).
 
 ```bash
 cargo run -p dostoevsky [file.md…]           # the app
