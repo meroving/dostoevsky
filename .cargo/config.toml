@@ -1,0 +1,6 @@
+# Aliases for the profiling build (see [profile.profiling] and the hotpath features in
+# crates/app/Cargo.toml). They pass extra arguments through, e.g.
+#   cargo profile-perf --exact nfr_1_open_100k_words
+[alias]
+profile-app = "run --profile profiling -p dostoevsky --features hotpath-alloc"
+profile-perf = "test --profile profiling -p dostoevsky --features hotpath-alloc -- ui_tests::perf --ignored --test-threads=1 --nocapture"

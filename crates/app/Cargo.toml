@@ -9,6 +9,8 @@ default-run = "dostoevsky"
 
 [dependencies]
 mimalloc = "0.1"
+# Profiling, opt-in through the hotpath features below: no-op (and no runtime cost) unless enabled.
+hotpath = "0.34"
 l10n = { path = "../l10n" }
 doc-model = { path = "../doc-model" }
 doc-format = { path = "../doc-format" }
@@ -102,6 +104,11 @@ shots = ["gpui-kit/test-support", "image/png", "update?/test-key"]
 # The .dmg and .msi builds update themselves from dostoevsky.app/version.json (updates.rs); the App
 # Store build leaves it out.
 updates = ["dep:update"]
+# Profiling: `cargo run --profile profiling --features hotpath-alloc` (or the profile-app
+# alias). hotpath adds no cost unless one of these features is on; with them it reports
+# per-function timing and CPU, allocation bytes and thread stats.
+hotpath = ["hotpath/hotpath", "hotpath/hotpath-cpu"]
+hotpath-alloc = ["hotpath", "hotpath/hotpath-alloc"]
 
 [dev-dependencies]
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "x11", "test-support"] }
