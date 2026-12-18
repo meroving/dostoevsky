@@ -3394,7 +3394,7 @@ impl TextView {
         })
     }
 
-    fn on_scroll(&mut self, e: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_scroll(&mut self, e: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.mode != Mode::Page {
             return;
         }
@@ -3416,7 +3416,7 @@ impl TextView {
     /// A gesture that starts over a group cycles it; one that starts elsewhere scrolls, even as
     /// groups pass under the pointer. A sideways gesture (a trackpad swiped left or right)
     /// cycles whatever the wheel setting says. Returns whether the event was taken.
-    fn wheel_cycles(&mut self, e: &ScrollWheelEvent, d: Point<Pixels>, cx: &mut Context<Self>) -> bool {
+    fn wheel_cycles(&mut self, e: &ScrollEvent, d: Point<Pixels>, cx: &mut Context<Self>) -> bool {
         let now = Instant::now();
         let fresh = e.touch_phase == TouchPhase::Started
             || self.wheel.as_ref().is_none_or(|w| now.duration_since(w.last) > WHEEL_REST);
@@ -3719,7 +3719,7 @@ impl EntityInputHandler for TextView {
 
 impl Render for TextView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut ctx = KeyContext::new_with_defaults();
+        let mut ctx = KeyContext::new_with_defaults(cx.platform_info().os);
         ctx.add("TextView");
         match self.mode {
             Mode::Page => {
@@ -3821,7 +3821,7 @@ impl Render for TextView {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_scroll_wheel(cx.listener(Self::on_scroll));
+            .on_scroll(cx.listener(Self::on_scroll));
         if self.mode == Mode::Page {
             el = el
                 .size_full()
@@ -3871,13 +3871,6 @@ impl Render for TextView {
 
 struct PageElement {
     view: Entity<TextView>,
-}
-
-impl IntoElement for PageElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 pub(crate) fn heading_size(font_size: Pixels, line_height: Pixels, level: u8) -> Pixels {
@@ -5139,7 +5132,7 @@ fn jitter(seed: u64, i: u64) -> f32 {
     ((x % 1000) as f32 / 1000.) - 0.5
 }
 
-fn wavy_h(x0: Pixels, x1: Pixels, y: Pixels, seed: u64, width: Pixels) -> Option<Path<Pixels>> {
+fn wavy_h(x0: Pixels, x1: Pixels, y: Pixels, seed: u64, width: Pixels) -> Option<Path> {
     if x1 - x0 < px(2.) {
         return None;
     }
@@ -5159,7 +5152,7 @@ fn wavy_h(x0: Pixels, x1: Pixels, y: Pixels, seed: u64, width: Pixels) -> Option
     pb.build().ok()
 }
 
-fn wavy_v(x: Pixels, y0: Pixels, y1: Pixels, seed: u64) -> Option<Path<Pixels>> {
+fn wavy_v(x: Pixels, y0: Pixels, y1: Pixels, seed: u64) -> Option<Path> {
     if y1 - y0 < px(2.) {
         return None;
     }

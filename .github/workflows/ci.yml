@@ -68,8 +68,8 @@ jobs:
       - name: Spelling with the system's Hunspell dictionaries
         run: cargo test --locked -p dostoevsky -- --ignored hunspell::tests::system_dictionaries
 
-      - name: A later launch's activation token in the patched Linux platform (vendor/gpui-pre-linux)
-        run: cargo test --locked -p gpui-pre-linux handed_token
+      - name: A later launch's activation token in the patched Linux platform (vendor/gpui_platform_linux)
+        run: cargo test --locked -p gpui_platform_linux handed_token
 
   windows:
     # The app on Windows (dsky-fbso.12): clippy and every test, as on Linux; a test that needs
@@ -99,8 +99,8 @@ jobs:
       - name: Tests (unit, behaviour, property, headless app)
         run: cargo test --locked --workspace --no-fail-fast
 
-      - name: Right-to-left text in the patched DirectWrite layout (vendor/gpui-pre-windows)
-        run: cargo test --locked -p gpui-pre-windows right_to_left
+      - name: Right-to-left text in the patched DirectWrite layout (vendor/gpui_platform_windows)
+        run: cargo test --locked -p gpui_platform_windows right_to_left
 
   appimage:
     # The Linux AppImage (dsky-fbso.13) for x86_64 and aarch64, each built on the oldest Ubuntu it

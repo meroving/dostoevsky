@@ -531,7 +531,7 @@ impl Workspace {
         let compact = self.sheet.as_ref().is_some_and(Sheet::compact);
         let width = window.viewport_size().width;
         let inset = if compact { ((width - px(720.)) / 2.).max(px(24.)) } else { sheet_inset(width) };
-        let mut ctx = KeyContext::new_with_defaults();
+        let mut ctx = KeyContext::new_with_defaults(cx.platform_info().os);
         ctx.add("Sheet");
         // An open Preferences menu: a click anywhere else only closes it, and nothing under it hovers.
         let menu_catcher = crate::assist::menu_open(cx).then(|| {
@@ -1787,13 +1787,6 @@ impl Element for PageSample {
                 let _ = hyphen.paint(at, l.line_height, TextAlign::Left, None, window, cx);
             }
         }
-    }
-}
-
-impl IntoElement for PageSample {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

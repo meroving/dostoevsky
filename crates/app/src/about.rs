@@ -75,9 +75,13 @@ pub fn show(cx: &mut App) {
         app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     };
-    match gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| About::new(window, cx))) {
-        Ok((h, _)) => {
-            cx.set_global(Open(Some(h)));
+    // As open_model: gpui-kit's open_window (a Base Root around the view), synchronously.
+    match cx.open_window_sync(options, |window, cx| {
+        let about = cx.new(|cx| About::new(window, cx));
+        cx.new(|cx| gpui_kit::base::Root::new(about, window, cx))
+    }) {
+        Ok(h) => {
+            cx.set_global(Open(Some(h.into())));
             cx.activate(true);
         }
         Err(e) => eprintln!("dostoevsky: could not open About: {e}"),

@@ -417,7 +417,7 @@ impl Workspace {
                         label: name.clone(),
                         keys: crate::context_menu::shortcut_label(action.as_ref(), cx),
                         checked: *checked,
-                        enabled: !*disabled && (window.is_action_available_in(action.as_ref(), &target) || crate::is_app_action(action.as_ref())),
+                        enabled: !*disabled && (window.is_action_available_in(action.as_ref(), &target, cx) || crate::is_app_action(action.as_ref())),
                         submenu: false,
                         separator: false,
                     },

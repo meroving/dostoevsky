@@ -152,7 +152,7 @@ pub fn parse(text: &str, cx: &App) -> Parsed {
                     continue;
                 }
             };
-            match KeyBinding::load(keys, action, predicate.clone(), false, None, &DummyKeyboardMapper) {
+            match KeyBinding::load(keys, action, predicate.clone(), false, None, cx) {
                 Ok(b) => p.bindings.push(b),
                 Err(e) => p.errors.push(format!("{keys}: {e}")),
             }
@@ -174,31 +174,18 @@ pub fn apply_text(text: &str, cx: &mut App) -> Vec<String> {
     } else {
         parse(text, cx)
     };
-    let mapper = layout_mapper(cx);
     cx.clear_key_bindings();
-    cx.bind_keys(default_bindings(&parsed.removed, mapper.as_ref()));
+    cx.bind_keys(default_bindings(&parsed.removed, cx));
     cx.bind_keys(parsed.bindings);
     parsed.errors
 }
 
-/// The default bindings where this keyboard layout has their keys. On the Mac they move as macOS
-/// moves menu shortcuts: ⌘[ is ⌘Ö on a German keyboard, where [ needs ⌥ (GPUI's tables of Apple's
-/// moves, picked by the current layout). keymap.json's bindings are the keys as written. Off the
-/// Mac the keystroke itself is read by the key's place (16b10b2), so nothing moves.
-fn layout_mapper(cx: &App) -> Rc<dyn PlatformKeyboardMapper> {
-    if cfg!(target_os = "macos") {
-        cx.keyboard_mapper().clone()
-    } else {
-        Rc::new(DummyKeyboardMapper)
-    }
-}
-
-/// The defaults, less those keymap.json removes, laid out by `mapper`.
-fn default_bindings(removed: &[(String, Option<String>)], mapper: &dyn PlatformKeyboardMapper) -> Vec<KeyBinding> {
+/// The defaults, less those keymap.json removes, laid out by the keyboard layout `cx` has.
+fn default_bindings(removed: &[(String, Option<String>)], cx: &App) -> Vec<KeyBinding> {
     crate::actions::default_bindings_spec()
         .into_iter()
         .filter(|(keys, ctx, _)| !removed.iter().any(|(k, c)| k == keys && c.as_deref() == *ctx))
-        .map(|(keys, ctx, action)| KeyBinding::load(&keys, action, ctx.and_then(|c| KeyBindingContextPredicate::parse(c).ok()).map(Rc::new), true, None, mapper))
+        .map(|(keys, ctx, action)| KeyBinding::load(&keys, action, ctx.and_then(|c| KeyBindingContextPredicate::parse(c).ok()).map(Rc::new), true, None, cx))
         .filter_map(Result::ok)
         .collect()
 }
@@ -220,7 +207,7 @@ mod tests {
     /// key a shortcut names → the key it moves to).
     #[cfg(target_os = "macos")]
     fn apple_layouts() -> Vec<(String, Vec<(char, char)>)> {
-        let src = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vendor/gpui-pre-macos/src/keyboard.rs"));
+        let src = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vendor/gpui_platform_macos/src/keyboard.rs"));
         let mut out: Vec<(String, Vec<(char, char)>)> = Vec::new();
         for line in src.lines() {
             if let Some(start) = line.find("\"com.apple.keylayout.") {

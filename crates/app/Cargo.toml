@@ -18,7 +18,7 @@ pdf = { path = "../pdf" }
 ai = { path = "../ai" }
 english = { path = "../english" }
 prose = { path = "../prose" }
-gpui-kit = { version = "=0.8.0", default-features = false, features = ["assets"] }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "x11"] }
 unicode-segmentation = "1"
 # Where a row may end in scripts GPUI's wrapper doesn't know (wrap.rs): UAX #14, as the pdf crate breaks.
 unicode-linebreak = "0.1"
@@ -60,8 +60,8 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "print", "raw_handle", "wayland"] }
 raw-window-handle = "0.6"
-# GPUI's Linux platform (patched, vendor/gpui-pre-linux): a handed-over launch's activation token.
-gpui-pre-linux = { version = "=0.3.9", default-features = false }
+# GPUI's Linux platform (patched, vendor/gpui_platform_linux): a handed-over launch's activation token.
+gpui_platform_linux = { version = "=0.3.0", default-features = false }
 
 # Dates off the Mac: CLDR's patterns and names in each language (dates.rs; dsky-fbso.15).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -103,14 +103,14 @@ shots = ["gpui-kit/test-support", "image/png", "update?/test-key"]
 updates = ["dep:update"]
 
 [dev-dependencies]
-gpui-kit = { version = "=0.8.0", default-features = false, features = ["assets", "test-support"] }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "x11", "test-support"] }
 # The hasher of GPUI's HashMap, to stand in a keyboard layout in keymap.rs's tests.
 rustc-hash = "2.1"
 
 # The CoreText text system on its own (the full Mac platform needs the main thread), so
 # headless UI tests shape text exactly like the app (src/ui_tests).
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-gpui-pre-apple = "=0.3.9"
+gpui_platform_apple = "=0.3.0"
 # The Mac's tests hold ICU4X's dates (the other systems') against NSDateFormatter's.
 icu_datetime = "2.4"
 icu_calendar = "2.4"
@@ -119,4 +119,4 @@ writeable = "0.6"
 
 # Off the Mac, the cosmic-text system GPUI's Linux and Windows platforms shape with (dsky-fbso.12).
 [target.'cfg(not(target_os = "macos"))'.dev-dependencies]
-gpui-pre-wgpu = "=0.3.9"
+gpui_renderer_wgpu = "=0.3.0"

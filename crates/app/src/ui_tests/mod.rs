@@ -39,7 +39,7 @@ use std::sync::Arc;
 use doc_model::{GroupId, GroupInfo, VisibleGroup};
 use gpui_kit::{
     point, px, size, Action, Bounds, Entity, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, ScrollDelta, ScrollWheelEvent, TestApp, TestAppWindow, TouchPhase, WindowBounds, WindowOptions,
+    Pixels, Point, ScrollDelta, ScrollEvent, TestApp, TestAppWindow, TouchPhase, WindowBounds, WindowOptions,
 };
 
 use crate::model::DocModel;
@@ -156,10 +156,10 @@ impl Ui {
         // Keys never touch the real Keychain in tests (ai::secrets keeps them per thread).
         std::env::set_var("DOSTOEVSKY_SECRETS", "memory");
         #[cfg(target_os = "macos")]
-        let text_system = Arc::new(gpui_apple::AppleTextSystem::new());
+        let text_system = Arc::new(gpui_platform_apple::AppleTextSystem::new());
         // The bundled fonts are loaded below; Quattro stands in for a missing system UI font.
         #[cfg(not(target_os = "macos"))]
-        let text_system = Arc::new(gpui_wgpu::CosmicTextSystem::new(crate::theme::QUATTRO));
+        let text_system = Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new(crate::theme::QUATTRO));
         let mut app = TestApp::with_text_system_and_assets(text_system, Arc::new(crate::theme::Assets));
         app.update(|cx| {
             gpui_kit::init(cx);
@@ -516,28 +516,28 @@ impl Ui {
     /// `lines` > 0 is towards the end of the document.
     pub fn wheel_notch(&mut self, position: Point<Pixels>, lines: f32) {
         let delta = ScrollDelta::Lines(point(0., -lines));
-        self.wheel(ScrollWheelEvent { position, delta, touch_phase: TouchPhase::Moved, ..Default::default() });
+        self.wheel(ScrollEvent { position, delta, touch_phase: TouchPhase::Moved, ..Default::default() });
     }
 
     pub fn wheel_notch_alt(&mut self, position: Point<Pixels>, lines: f32) {
         let delta = ScrollDelta::Lines(point(0., -lines));
         let modifiers = Modifiers { alt: true, ..Default::default() };
-        self.wheel(ScrollWheelEvent { position, delta, modifiers, touch_phase: TouchPhase::Moved });
+        self.wheel(ScrollEvent { position, delta, modifiers, touch_phase: TouchPhase::Moved, ..Default::default() });
     }
 
     /// `dy` > 0 is towards the end of the document.
     pub fn swipe(&mut self, position: Point<Pixels>, dy: f32, touch_phase: TouchPhase) {
         let delta = ScrollDelta::Pixels(point(px(0.), px(-dy)));
-        self.wheel(ScrollWheelEvent { position, delta, touch_phase, ..Default::default() });
+        self.wheel(ScrollEvent { position, delta, touch_phase, ..Default::default() });
     }
 
     /// A trackpad moved sideways: `dx` > 0 is fingers moving left (the next version).
     pub fn swipe_sideways(&mut self, position: Point<Pixels>, dx: f32, dy: f32, touch_phase: TouchPhase) {
         let delta = ScrollDelta::Pixels(point(px(-dx), px(-dy)));
-        self.wheel(ScrollWheelEvent { position, delta, touch_phase, ..Default::default() });
+        self.wheel(ScrollEvent { position, delta, touch_phase, ..Default::default() });
     }
 
-    fn wheel(&mut self, e: ScrollWheelEvent) {
+    fn wheel(&mut self, e: ScrollEvent) {
         self.move_pointer(e.position);
         self.win.simulate_event(e);
         self.draw();

@@ -315,14 +315,6 @@ impl FollowPage {
     }
 }
 
-impl IntoElement for FollowPage {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for FollowPage {
     type RequestLayoutState = ();
     type PrepaintState = ();
