@@ -889,13 +889,16 @@ struct ListEdit {
     item_before: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct LastFix {
     start: usize,
     /// Where the caret was after the fix, and how much longer the fix made the text.
     caret: usize,
     delta: isize,
     version: u64,
+    /// A typo fix's word as typed (a sentence's capital aside), what replaced it, and the
+    /// language: taking it back tells the spell checker.
+    typo: Option<(String, String, &'static str)>,
 }
 
 pub struct TextView {
@@ -1557,7 +1560,10 @@ impl TextView {
         let (lang, lone_i) = self.typing_lang(caret, cx);
         let input = crate::as_you_type::Input { line: &before, window: &window, line_start, caret, lang, lone_i, smart, caps };
         let mut fixes = crate::as_you_type::fixes(&input, typed);
-        if let Some(fix) = typos.then(|| self.typo_fix(&input, typed, &fixes, cx)).flatten() {
+        let mut typo = None;
+        if let Some((fix, word, capital)) = typos.then(|| self.typo_fix(&input, typed, &fixes, cx)).flatten() {
+            let lower = |w: &str| if capital { crate::spell::lower_first(w) } else { w.to_string() };
+            typo = Some((fix.range.start, (lower(&word), lower(&fix.text), input.lang.code())));
             fixes.push(fix);
             fixes.sort_by_key(|f| std::cmp::Reverse(f.range.start));
         }
@@ -1565,6 +1571,7 @@ impl TextView {
             if self.declined_fix == Some(fix.range.start) {
                 continue;
             }
+            let typo = typo.as_ref().filter(|(at, _)| *at == fix.range.start).map(|(_, t)| t.clone());
             let caret = self.sel.end;
             let delta = fix.text.chars().count() as isize - fix.range.len() as isize;
             self.model.update(cx, |m, _| m.doc.break_undo_group());
@@ -1574,13 +1581,14 @@ impl TextView {
             let after = caret.saturating_add_signed(delta);
             self.sel = after..after;
             self.model.update(cx, |m, _| m.doc.break_undo_group());
-            self.last_fix = Some(LastFix { start: fix.range.start, caret: after, delta, version: self.model.read(cx).version });
+            self.last_fix = Some(LastFix { start: fix.range.start, caret: after, delta, version: self.model.read(cx).version, typo });
         }
     }
 
     /// Correct typos (dsky-nke1.6): the word a key just ended, swapped for the spell checker's sure
     /// fix, unless another fix is changing it or the text uses it elsewhere (then it's meant).
-    fn typo_fix(&self, input: &crate::as_you_type::Input, typed: char, fixes: &[crate::as_you_type::Fix], cx: &App) -> Option<crate::as_you_type::Fix> {
+    /// With the fix, the word as typed and whether it had a sentence's capital.
+    fn typo_fix(&self, input: &crate::as_you_type::Input, typed: char, fixes: &[crate::as_you_type::Fix], cx: &App) -> Option<(crate::as_you_type::Fix, String, bool)> {
         let (range, word, capital) = crate::as_you_type::ended_word(input, typed)?;
         if fixes.iter().any(|f| f.range.start < range.end && range.start < f.range.end) || self.uses_elsewhere(&word, range.start) {
             return None;
@@ -1589,7 +1597,7 @@ impl TextView {
         let mut cs = fixed.chars();
         let first = cs.next()?;
         let text = if capital { first.to_uppercase().chain(cs).collect() } else { fixed };
-        Some(crate::as_you_type::Fix { range, text })
+        Some((crate::as_you_type::Fix { range, text }, word, capital))
     }
 
     /// Whether `word` stands as a whole word anywhere on the page but at `at`, a capital first
@@ -1753,10 +1761,14 @@ impl TextView {
         let fix = self.last_fix.take().filter(|f| self.mode == Mode::Page && f.version == self.model.read(cx).version);
         self.history(false, cx);
         if let Some(f) = fix {
-            // What was typed comes back, the caret where it was, and this spot stays as it is.
+            // What was typed comes back, the caret where it was, and this spot stays as it is; a
+            // typo taken back is ignored, and learned the second time.
             self.declined_fix = Some(f.start);
             let c = f.caret.saturating_add_signed(-f.delta);
             self.sel = c..c;
+            if let Some((word, fix, lang)) = f.typo {
+                crate::spell::Spelling::reverted(cx, &word, &fix, Some(lang));
+            }
             cx.notify();
         }
     }

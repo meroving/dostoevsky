@@ -13,6 +13,14 @@ pub trait Speller {
     fn guesses(&self, word: &str) -> Vec<String>;
     fn learn(&self, word: &str);
     fn ignore(&self, word: &str);
+    /// Whether Learn Spelling put `word` in the writer's own dictionary.
+    fn has_learned(&self, _word: &str) -> bool {
+        false
+    }
+    fn unlearn(&self, _word: &str) {}
+    /// ⌘Z took back `correction`, swapped in for `word` as it was typed: the Mac's checker
+    /// learns from it, as when a correction is reverted in Notes.
+    fn reverted(&self, _word: &str, _correction: &str, _lang: Option<&str>) {}
     /// The one fix for a misspelled `word` sure enough to swap in as it's typed (Correct typos,
     /// dsky-nke1.6), in the text's language (`lang`, a code) where the checker asks for one. By
     /// default the first guess, when it is one slip away: a letter missing, extra or wrong, or
@@ -142,6 +150,62 @@ impl Spelling {
             cx.refresh_windows();
         }
     }
+
+    /// The form of `word` Learn Spelling kept, if it kept one: the word as written, else with a
+    /// sentence's capital taken off.
+    pub fn learned_form(cx: &App, word: &str) -> Option<String> {
+        let s = cx.try_global::<Spelling>()?;
+        [word.to_string(), lower_first(word)].into_iter().find(|w| s.speller.has_learned(w))
+    }
+
+    pub fn unlearn(cx: &mut App, word: &str) {
+        if let Some(s) = cx.try_global::<Spelling>() {
+            s.speller.unlearn(word);
+            cx.global_mut::<Spelling>().generation += 1;
+            cx.refresh_windows();
+        }
+    }
+
+    /// ⌘Z took back a typo fix (`word` typed, `correction` swapped in): the word is ignored for
+    /// the session, and the second time the writer takes back a fix of it, in any document and
+    /// any launch, it's learned. `word` is as written, a sentence's capital aside.
+    pub fn reverted(cx: &mut App, word: &str, correction: &str, lang: Option<&str>) {
+        let Some(s) = cx.try_global::<Spelling>() else { return };
+        s.speller.reverted(word, correction, lang);
+        if reverted_before(word) {
+            Spelling::learn(cx, word);
+        } else {
+            Spelling::ignore(cx, word);
+        }
+    }
+}
+
+pub fn lower_first(word: &str) -> String {
+    let mut cs = word.chars();
+    cs.next().map(|f| f.to_lowercase().chain(cs).collect()).unwrap_or_default()
+}
+
+/// How many words taken back once are remembered.
+const MAX_REVERTED: usize = 500;
+
+/// Whether a fix of `word` was taken back before; if so it's forgotten (it's being learned),
+/// else it's remembered, in `Spelling/reverted.txt` in the app's folder.
+fn reverted_before(word: &str) -> bool {
+    let Some(file) = crate::files::support_dir().map(|d| d.join("Spelling").join("reverted.txt")) else { return false };
+    let mut words: Vec<String> = std::fs::read_to_string(&file).unwrap_or_default().lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+    let before = words.iter().any(|w| w == word);
+    words.retain(|w| w != word);
+    if !before {
+        words.push(word.to_string());
+        let over = words.len().saturating_sub(MAX_REVERTED);
+        words.drain(..over);
+    }
+    let body = words.iter().map(|w| format!("{w}\n")).collect::<String>();
+    let written = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| crate::files::write_atomic(&file, body.as_bytes()));
+    if let Err(e) = written {
+        eprintln!("dostoevsky: couldn't keep the reverted word: {e}");
+    }
+    before
 }
 
 /// Two spellers as one: a word is wrong only when both find it wrong; guesses are the first's,
@@ -175,6 +239,20 @@ impl Speller for Together {
         self.1.ignore(word);
     }
 
+    fn has_learned(&self, word: &str) -> bool {
+        self.0.has_learned(word) || self.1.has_learned(word)
+    }
+
+    fn unlearn(&self, word: &str) {
+        self.0.unlearn(word);
+        self.1.unlearn(word);
+    }
+
+    fn reverted(&self, word: &str, correction: &str, lang: Option<&str>) {
+        self.0.reverted(word, correction, lang);
+        self.1.reverted(word, correction, lang);
+    }
+
     fn correction(&self, word: &str, lang: Option<&str>) -> Option<String> {
         self.0.correction(word, lang).or_else(|| self.1.correction(word, lang))
     }
@@ -198,7 +276,7 @@ mod mac {
     use std::ops::Range;
 
     use objc2::rc::Retained;
-    use objc2_app_kit::NSSpellChecker;
+    use objc2_app_kit::{NSCorrectionResponse, NSSpellChecker};
     use objc2_foundation::{NSInteger, NSRange, NSString, NSTextCheckingType};
 
     pub struct MacSpeller {
@@ -275,6 +353,25 @@ mod mac {
             self.checker.ignoreWord_inSpellDocumentWithTag(&NSString::from_str(word), self.tag);
         }
 
+        fn has_learned(&self, word: &str) -> bool {
+            self.checker.hasLearnedWord(&NSString::from_str(word))
+        }
+
+        fn unlearn(&self, word: &str) {
+            self.checker.unlearnWord(&NSString::from_str(word));
+        }
+
+        fn reverted(&self, word: &str, correction: &str, lang: Option<&str>) {
+            let language = lang.map(NSString::from_str);
+            self.checker.recordResponse_toCorrection_forWord_language_inSpellDocumentWithTag(
+                NSCorrectionResponse::Reverted,
+                &NSString::from_str(correction),
+                &NSString::from_str(word),
+                language.as_deref(),
+                self.tag,
+            );
+        }
+
         /// The system's own autocorrection, as Notes and Pages make it.
         fn correction(&self, word: &str, lang: Option<&str>) -> Option<String> {
             let s = NSString::from_str(word);
@@ -292,12 +389,13 @@ mod mac {
 #[cfg(test)]
 pub struct WordList {
     words: std::cell::RefCell<std::collections::HashSet<String>>,
+    learned: std::cell::RefCell<std::collections::HashSet<String>>,
 }
 
 #[cfg(test)]
 impl WordList {
     pub fn new(words: &str) -> WordList {
-        WordList { words: std::cell::RefCell::new(words.split_whitespace().map(str::to_lowercase).collect()) }
+        WordList { words: std::cell::RefCell::new(words.split_whitespace().map(str::to_lowercase).collect()), learned: Default::default() }
     }
 }
 
@@ -354,10 +452,21 @@ impl Speller for WordList {
 
     fn learn(&self, word: &str) {
         self.words.borrow_mut().insert(word.to_lowercase());
+        self.learned.borrow_mut().insert(word.to_string());
     }
 
     fn ignore(&self, word: &str) {
-        self.learn(word);
+        self.words.borrow_mut().insert(word.to_lowercase());
+    }
+
+    fn has_learned(&self, word: &str) -> bool {
+        self.learned.borrow().contains(word)
+    }
+
+    fn unlearn(&self, word: &str) {
+        if self.learned.borrow_mut().remove(word) {
+            self.words.borrow_mut().remove(&word.to_lowercase());
+        }
     }
 }
 
@@ -422,5 +531,15 @@ mod tests {
         let speller = super::mac::MacSpeller::new();
         assert_eq!(speller.correction("teh", Some("en")).as_deref(), Some("the"));
         assert_eq!(speller.correction("recieve", Some("en")).as_deref(), Some("receive"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn system_checker_knows_what_it_has_not_learned() {
+        use super::Speller;
+        let speller = super::mac::MacSpeller::new();
+        // Unlearning a word never learned changes nothing in the writer's dictionary.
+        speller.unlearn("qzxvwdostoevsky");
+        assert!(!speller.has_learned("qzxvwdostoevsky"));
     }
 }

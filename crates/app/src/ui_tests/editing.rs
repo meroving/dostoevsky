@@ -519,6 +519,29 @@ fn ed_7_correct_typos() {
     ui.type_text("and");
     assert_eq!(ui.text(), "She walked to the sea. Rained, then Annna cme and", "and leaves it be");
 
+    assert!(!ui.misspelled().contains(&ui.find("cme")), "the word taken back is ignored, not underlined");
+
+    // Taken back once it's ignored for the session; taken back again, in another document, learned.
+    let mut ui = Ui::open("\n");
+    ui.use_dictionary("she walked to the sea and came");
+    ui.set_prefs(|p| p.correct_typos = true);
+    ui.caret_at(0);
+    ui.type_text("she walkd ");
+    ui.keys("cmd-z");
+    assert_eq!(ui.text(), "She walkd \n");
+    assert!(ui.with_app(|cx| crate::spell::Spelling::learned_form(cx, "walkd").is_none()), "not learned the first time");
+    let mut ui = Ui::open("\n");
+    ui.use_dictionary("she walked to the sea and came");
+    ui.set_prefs(|p| p.correct_typos = true);
+    ui.caret_at(0);
+    ui.type_text("Walkd ");
+    assert_eq!(ui.text(), "Walked \n", "a new session fixes it again");
+    ui.keys("cmd-z");
+    assert_eq!(ui.text(), "Walkd \n");
+    assert_eq!(ui.with_app(|cx| crate::spell::Spelling::learned_form(cx, "Walkd")).as_deref(), Some("walkd"), "learned the second time, without the sentence's capital");
+    ui.type_text("to the sea. She walkd ");
+    assert_eq!(ui.text(), "Walkd to the sea. She walkd \n", "and not fixed again");
+
     let mut ui = Ui::open("The glimerous sea.\n\n\n");
     ui.use_dictionary("the sea glimmerous and again");
     ui.set_prefs(|p| p.correct_typos = true);

@@ -318,6 +318,7 @@ impl Workspace {
                     word: text.clone(),
                     guesses: crate::spell::Spelling::guesses(cx, &text),
                 });
+                let learned = word.as_ref().filter(|_| spelling.is_none()).and_then(|w| crate::spell::Spelling::learned_form(cx, w));
                 let look_up = Some(text.trim().to_string()).filter(|t| crate::platform::HAS_LOOK_UP && !t.is_empty() && t.chars().count() <= 200 && !t.contains('\n'));
                 // A right-click inside a group offers that group, not a new one inside it.
                 let group = page
@@ -346,7 +347,7 @@ impl Workspace {
                         return;
                     }
                 }
-                let mut menu = crate::context_menu::ContextMenu::page(*at, word, group, ghosted, !sel.is_empty(), spelling, look_up, crate::assist::on(cx).then(|| self.ai_tasks(cx)));
+                let mut menu = crate::context_menu::ContextMenu::page(*at, word, group, ghosted, !sel.is_empty(), spelling, learned, look_up, crate::assist::on(cx).then(|| self.ai_tasks(cx)));
                 menu.add_comment_items(comment, !ghosted);
                 if let Some(label) = self.page.read(cx).task_menu_label() {
                     menu.add_task_item(label);

@@ -10,9 +10,9 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use windows::Win32::Globalization::{CORRECTIVE_ACTION_GET_SUGGESTIONS, CORRECTIVE_ACTION_REPLACE, ISpellChecker, ISpellCheckerFactory, SpellCheckerFactory};
+use windows::Win32::Globalization::{CORRECTIVE_ACTION_GET_SUGGESTIONS, CORRECTIVE_ACTION_REPLACE, ISpellChecker, ISpellChecker2, ISpellCheckerFactory, SpellCheckerFactory};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, IEnumString};
-use windows::core::{HSTRING, PWSTR};
+use windows::core::{HSTRING, Interface, PWSTR};
 
 use crate::spell::Speller;
 
@@ -136,6 +136,31 @@ impl Speller for WinSpeller {
             let _ = unsafe { checker.Ignore(&wide) };
         }
     }
+    fn has_learned(&self, word: &str) -> bool {
+        added_words().iter().any(|w| w == word)
+    }
+
+    fn unlearn(&self, word: &str) {
+        // ISpellChecker2 (Windows 10 on) takes a word back out of the user dictionary.
+        let wide = HSTRING::from(word);
+        for (tag, checker) in &self.checkers {
+            let Ok(checker) = checker.cast::<ISpellChecker2>() else { continue };
+            // SAFETY: the checker is this thread's.
+            if let Err(e) = unsafe { checker.Remove(&wide) } {
+                eprintln!("dostoevsky: couldn't remove the word from the {tag} dictionary: {e}");
+            }
+        }
+    }
+}
+
+/// The words added to Windows' user dictionary, which it keeps for every language in
+/// `%APPDATA%\Microsoft\Spelling\neutral\default.dic` (UTF-16, one a line); the checker has no
+/// call that lists them.
+fn added_words() -> Vec<String> {
+    let Some(dir) = std::env::var_os("APPDATA") else { return Vec::new() };
+    let Ok(bytes) = std::fs::read(std::path::Path::new(&dir).join("Microsoft").join("Spelling").join("neutral").join("default.dic")) else { return Vec::new() };
+    let units: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    String::from_utf16_lossy(&units).trim_start_matches('\u{feff}').lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
 }
 
 /// Every string an enumerator gives, each freed once read.

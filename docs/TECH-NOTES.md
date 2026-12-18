@@ -449,7 +449,12 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   dsky-nke1.6, mockup `internal/mockups/tidy-edits.html`): a third switch beside the two, off at
   first, a project's own too. When a key ends a word of three letters or more the spell checker
   finds wrong, its sure fix goes in as one more as-you-type fix (its own undo step; ⌘Z gives the
-  word back and the spot is left alone). Sure means the Mac's own autocorrection
+  word back and the spot is left alone). A word given back that way is ignored for the session and
+  told to the Mac's checker (`recordResponse`, *reverted*); given back a second time, in any
+  document or launch, it's learned (`spell::Spelling::reverted`; words given back once are kept in
+  `Spelling/reverted.txt`, the last 500), without a sentence's capital. A learned word's context
+  menu has *Unlearn Spelling* (`hasLearnedWord` / `unlearnWord`; Hunspell's `learned.txt`;
+  Windows' `default.dic` and `ISpellChecker2::Remove`). Sure means the Mac's own autocorrection
   (`correctionForWordRange`, in the text's language), elsewhere the first guess when it's one slip
   away (`spell::one_slip`: a letter missing, extra or wrong, or two swapped). Never a word with a
   capital inside a sentence (a name) or inside the word, digits, code or addresses, a word

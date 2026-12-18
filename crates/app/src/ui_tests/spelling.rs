@@ -64,6 +64,13 @@ fn ctx_1_learn_spelling_and_no_guesses() {
     assert_eq!((items[0].label.as_str(), items[0].enabled), ("No Guesses Found", false));
     ui.menu("Learn Spelling");
     assert_eq!(ui.misspelled(), [ui.find("and"), ui.find("again")], "both zyx are accepted");
+    ui.right_click_text("zyx");
+    assert_eq!(ui.menu_labels()[0], "Unlearn Spelling", "{:?}", ui.menu_labels());
+    ui.menu("Unlearn Spelling");
+    ui.draw();
+    assert_eq!(ui.misspelled().len(), 4, "zyx is wrong again");
+    ui.right_click_text("the");
+    assert!(!ui.menu_labels().iter().any(|l| l == "Unlearn Spelling"), "a dictionary word has none");
 }
 
 #[test]

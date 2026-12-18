@@ -174,20 +174,38 @@ impl Speller for Hunspell {
     }
 
     fn learn(&self, word: &str) {
-        if !self.learned.borrow_mut().insert(word.to_string()) {
-            return;
-        }
-        let Some(file) = &self.file else { return };
-        let mut words: Vec<String> = self.learned.borrow().iter().cloned().collect();
-        words.sort();
-        let written = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| crate::files::write_atomic(file, (words.join("\n") + "\n").as_bytes()));
-        if let Err(e) = written {
-            eprintln!("dostoevsky: couldn't keep the learned word: {e}");
+        if self.learned.borrow_mut().insert(word.to_string()) {
+            self.keep_learned();
         }
     }
 
     fn ignore(&self, word: &str) {
         self.ignored.borrow_mut().insert(word.to_string());
+    }
+
+    fn has_learned(&self, word: &str) -> bool {
+        self.learned.borrow().contains(word)
+    }
+
+    fn unlearn(&self, word: &str) {
+        self.ignored.borrow_mut().remove(word);
+        if self.learned.borrow_mut().remove(word) {
+            self.keep_learned();
+        }
+    }
+}
+
+impl Hunspell {
+    /// The learned words, written to their file.
+    fn keep_learned(&self) {
+        let Some(file) = &self.file else { return };
+        let mut words: Vec<String> = self.learned.borrow().iter().cloned().collect();
+        words.sort();
+        let body: String = words.iter().map(|w| format!("{w}\n")).collect();
+        let written = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| crate::files::write_atomic(file, body.as_bytes()));
+        if let Err(e) = written {
+            eprintln!("dostoevsky: couldn't keep the learned words: {e}");
+        }
     }
 }
 
@@ -423,7 +441,11 @@ mod tests {
         assert!(wrong(&speller, "Raskolnikov and Sonya").iter().all(|w| w == "and"));
         let again = Hunspell::load(std::slice::from_ref(&d.0), &["en".into()], Some(file.clone())).unwrap();
         assert_eq!(wrong(&again, "Raskolnikov Sonya"), ["Sonya"], "learned lasts, ignored was the session's");
-        assert_eq!(std::fs::read_to_string(file).unwrap(), "Raskolnikov\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "Raskolnikov\n");
+        assert!(again.has_learned("Raskolnikov") && !again.has_learned("Sonya"));
+        again.unlearn("Raskolnikov");
+        assert_eq!(wrong(&again, "Raskolnikov"), ["Raskolnikov"], "unlearned");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "", "and gone from the file");
     }
 
     #[test]

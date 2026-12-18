@@ -23,6 +23,7 @@ pub enum Command {
     AiIdeas(GroupId),
     LearnSpelling(String),
     IgnoreSpelling(String),
+    UnlearnSpelling(String),
     /// The dictionary popover for this text, at this window point.
     LookUp(String, Point<Pixels>),
     RenameRow(std::path::PathBuf),
@@ -161,6 +162,7 @@ impl ContextMenu {
         ghosted: bool,
         has_selection: bool,
         spelling: Option<Misspelling>,
+        learned: Option<String>,
         look_up: Option<String>,
         ai: Option<AiTasks>,
     ) -> Self {
@@ -179,6 +181,10 @@ impl ContextMenu {
             items.push(None);
             items.push(plain(tr!("Learn Spelling"), Some(Command::LearnSpelling(s.word.clone()))));
             items.push(plain(tr!("Ignore Spelling"), Some(Command::IgnoreSpelling(s.word))));
+            items.push(None);
+        }
+        if let Some(w) = learned {
+            items.push(plain(tr!("Unlearn Spelling"), Some(Command::UnlearnSpelling(w))));
             items.push(None);
         }
         let open = group.map(|g| {
@@ -945,6 +951,7 @@ impl Workspace {
             }
             Some(Command::LearnSpelling(w)) => crate::spell::Spelling::learn(cx, &w),
             Some(Command::IgnoreSpelling(w)) => crate::spell::Spelling::ignore(cx, &w),
+            Some(Command::UnlearnSpelling(w)) => crate::spell::Spelling::unlearn(cx, &w),
             Some(Command::LookUp(text, at)) => crate::platform::look_up(window, &text, at),
             Some(Command::RenameRow(path)) => {
                 let label = self.project.as_ref().and_then(|p| p.tree.entry(&path)).map(|e| e.label.clone()).unwrap_or_default();
