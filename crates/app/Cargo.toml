@@ -8,6 +8,7 @@ rust-version.workspace = true
 default-run = "dostoevsky"
 
 [dependencies]
+mimalloc = "0.1"
 l10n = { path = "../l10n" }
 doc-model = { path = "../doc-model" }
 doc-format = { path = "../doc-format" }

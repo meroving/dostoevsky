@@ -241,7 +241,7 @@ Where the implementation differs from the plan above, and why:
 | gpui-kit `Dialog`/`Sheet`/`Menu` | Sheets, menus and the sidebar are plain divs with the theme tokens, to match the mockups exactly. Native `window.prompt` is used for confirmations. |
 | `TestAppContext` flow tests | `--features shots` runs JSON-lines scripts against the real app and renders windows offscreen (`Window::render_to_image`); `scripts/run_flows.sh` runs the PRD §7 flows and checks the saved files. Scripts name places by text or group (`{"hover": {"group": 0}}`, `{"select": "friction"}`), never by pixels, and check state along the way with `{"expect": …}`; a failed expectation exits 1 and fails the run (`src/shots.rs` lists the steps). `scripts/e2e_bundle.sh` drives the bundled app the same way (`bundle.sh` with `FEATURES=shots` and its own `BUNDLE_ID`) launched by `open` as Finder would, with the steps inline in `DOSTOEVSKY_SCRIPT=hex:…`, `{"say": …}` markers for the shell and `{"wait_for": …}` instead of sleeps. |
 | Separate Overflow `PageElement` | One `TextView` serves the page, a note being edited and single-line fields (`Mode::{Page, Note, Field}`). |
-| Rust toolchain | Pinned to 1.99.1 (`rust-toolchain.toml`): gpui-pre 0.3.9 uses `std::hint::cold_path` (stable in 1.95). |
+| Rust toolchain | Pinned to 1.100.1 (`rust-toolchain.toml`): gpui-pre 0.3.9 uses `std::hint::cold_path` (stable in 1.95). |
 
 ## 11. AI (v2, epic dsky-vvw)
 
