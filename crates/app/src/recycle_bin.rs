@@ -6,10 +6,10 @@
 //! take (a drive without one, a file too big for it) would be deleted for good; that one is
 //! refused instead, and the caller keeps it in a folder of its own.
 
-use std::cell::{Cell, RefCell};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
 use windows::Win32::UI::Shell::{
@@ -22,19 +22,19 @@ use windows::Win32::Foundation::E_ABORT;
 #[derive(Default)]
 struct Outcome {
     /// The recycled file, once the shell says where it went.
-    landed: RefCell<Option<PathBuf>>,
+    landed: Mutex<Option<PathBuf>>,
     /// The shell would have deleted it for good: the operation was stopped.
-    not_recyclable: Cell<bool>,
+    not_recyclable: AtomicBool,
 }
 
 #[implement(IFileOperationProgressSink)]
-struct Sink(Rc<Outcome>);
+struct Sink(Arc<Outcome>);
 
 /// Moves `path` to the Recycle Bin and returns where it went. An `Unsupported` error when the
 /// Recycle Bin can't take it: the file is untouched then.
 pub fn recycle(path: &Path) -> io::Result<PathBuf> {
     let path = shell_path(&std::path::absolute(path)?);
-    let outcome = Rc::new(Outcome::default());
+    let outcome = Arc::new(Outcome::default());
     // SAFETY: COM on this thread (the main thread, already initialised by GPUI; a second
     // initialisation only counts up), objects used only here.
     unsafe {
@@ -45,7 +45,7 @@ pub fn recycle(path: &Path) -> io::Result<PathBuf> {
         let sink: IFileOperationProgressSink = Sink(outcome.clone()).into();
         op.DeleteItem(&item, &sink).map_err(other)?;
         let done = op.PerformOperations();
-        if outcome.not_recyclable.get() {
+        if outcome.not_recyclable.load(Ordering::Acquire) {
             return Err(io::Error::new(io::ErrorKind::Unsupported, "the Recycle Bin can't take this file"));
         }
         done.map_err(other)?;
@@ -53,7 +53,7 @@ pub fn recycle(path: &Path) -> io::Result<PathBuf> {
             return Err(io::Error::from(io::ErrorKind::Interrupted));
         }
     }
-    let landed = outcome.landed.borrow_mut().take();
+    let landed = outcome.landed.lock().ok().and_then(|mut l| l.take());
     landed.ok_or_else(|| io::Error::other("the Recycle Bin didn't say where the file went"))
 }
 
@@ -97,7 +97,7 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
     fn PreDeleteItem(&self, flags: u32, _: Ref<IShellItem>) -> windows::core::Result<()> {
         // Without this flag the shell deletes the file for good.
         if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
-            self.0.not_recyclable.set(true);
+            self.0.not_recyclable.store(true, Ordering::Release);
             return Err(E_ABORT.into());
         }
         Ok(())
@@ -109,13 +109,15 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         }
         let Some(created) = created.as_ref() else {
             // Deleted, not recycled.
-            self.0.not_recyclable.set(true);
+            self.0.not_recyclable.store(true, Ordering::Release);
             return Ok(());
         };
         // SAFETY: the shell's item; the name is COM-allocated and freed here.
         unsafe {
             if let Ok(name) = created.GetDisplayName(SIGDN_FILESYSPATH) {
-                *self.0.landed.borrow_mut() = name.to_string().ok().map(PathBuf::from);
+                if let Ok(mut landed) = self.0.landed.lock() {
+                    *landed = name.to_string().ok().map(PathBuf::from);
+                }
                 CoTaskMemFree(Some(name.0 as *const _));
             }
         }
