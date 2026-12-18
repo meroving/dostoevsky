@@ -27,11 +27,11 @@ hypher = { version = "0.1", default-features = false, features = ["alloc", "engl
 # Spelling off the Mac: Hunspell dictionaries (pure Rust), read in the encoding they name.
 spellbook = "0.4"
 encoding_rs = "0.8"
-rodio = { version = "0.21", default-features = false, features = ["playback"] }
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "6"
-notify = "8"
+notify = "9"
 smol = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Export's preview pages (RenderImage frames); PNG only for the dev screenshots.
@@ -58,7 +58,7 @@ libc = "0.2"
 # Print on Linux: the print portal (pdf.rs, dsky-fbso.16), the ashpd GPUI's Linux platform already
 # links, with its Print interface, and the window's handle so the dialog sits on it (dsky-fbso.28).
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.13", default-features = false, features = ["async-io", "print", "raw_handle", "wayland"] }
+ashpd = { version = "0.14", default-features = false, features = ["async-io", "print", "raw_handle", "wayland"] }
 raw-window-handle = "0.6"
 # GPUI's Linux platform (patched, vendor/gpui_platform_linux): a handed-over launch's activation token.
 gpui_platform_linux = { version = "=0.3.0", default-features = false }
