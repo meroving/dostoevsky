@@ -877,6 +877,18 @@ struct PendingTidy {
     version: u64,
 }
 
+/// An edit near a numbered list, waiting for the list to be numbered again after the action.
+#[derive(Clone, Debug)]
+struct ListEdit {
+    /// What the edit left, in the text as it now stands.
+    at: usize,
+    end: usize,
+    was: crate::renumber::Before,
+    /// An edit within one line: whether that line was a numbered item before (only a change of
+    /// that renumbers; a number typed by hand is meant).
+    item_before: Option<bool>,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct LastFix {
     start: usize,
@@ -952,6 +964,11 @@ pub struct TextView {
     last_fix: Option<LastFix>,
     declined_fix: Option<usize>,
     pending_tidy: Option<PendingTidy>,
+    /// Edits near numbered lists since the action began (`renumber_lists`).
+    list_edits: Vec<ListEdit>,
+    renumbering: bool,
+    /// The model's version the page last showed (`index_version` is zeroed to force a refresh).
+    seen_version: u64,
     /// The page's language for quotes and capitals, with the text's length when it was read.
     typing_lang: Cell<Option<(usize, Option<&'static str>)>>,
     /// The book's language (dsky-25vo), set by the window; a file's own and its front matter's win.
@@ -1061,6 +1078,9 @@ impl TextView {
             last_fix: None,
             declined_fix: None,
             pending_tidy: None,
+            list_edits: Vec::new(),
+            renumbering: false,
+            seen_version: 0,
             typing_lang: Cell::new(None),
             book_lang: None,
             caret_on: true,
@@ -1171,6 +1191,7 @@ impl TextView {
             return;
         }
         let old = self.index.clone();
+        let (old_styles, old_ghosts, since) = (self.styles.clone(), self.ghosts.clone(), self.seen_version);
         let text = match self.mode {
             Mode::Page => self.model.read(cx).doc.text(),
             Mode::Cut(id) => self.model.read(cx).doc.cut_info(id).map(|c| c.text).unwrap_or_default(),
@@ -1205,8 +1226,121 @@ impl TextView {
             let marks = m.doc.traces().into_iter().filter(|t| !t.shown).map(|t| (t.id, t.range.start, t.paragraph)).collect();
             self.marks = Rc::new(marks);
             self.comments = Rc::new(if m.layer { m.doc.comments() } else { Vec::new() });
+            self.note_list_edit(&old, &old_styles, &old_ghosts, since, cx);
         }
         self.index_version = v;
+        self.seen_version = v;
+    }
+
+    /// After a change to the page: if edits since `since` touched a numbered list that was in
+    /// order, the list is numbered again once the action is over, as an undo step of its own.
+    fn note_list_edit(&mut self, old: &TextIndex, old_styles: &[LineStyle], old_ghosts: &[Range<usize>], since: u64, cx: &mut Context<Self>) {
+        if self.renumbering || since == 0 {
+            return;
+        }
+        let new = self.index.clone();
+        let (oa, ob, na, nb, one_line) = if old.text != new.text {
+            let (p, old_end, new_end) = diff_span(&old.text, &new.text);
+            let one_line = !old.text[p..old_end].contains('\n') && !new.text[p..new_end].contains('\n');
+            (old.byte_to_char(p), old.byte_to_char(old_end), new.byte_to_char(p), new.byte_to_char(new_end), one_line)
+        } else if old_ghosts != &self.ghosts[..] {
+            // A cut shown or put back: the text is the same, what counts isn't.
+            let (a, b) = (old_ghosts, &self.ghosts[..]);
+            let front = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+            let back = a[front..].iter().rev().zip(b[front..].iter().rev()).take_while(|(x, y)| x == y).count();
+            let changed = a[front..a.len() - back].iter().chain(&b[front..b.len() - back]);
+            let (s, e) = changed.fold((usize::MAX, 0), |(s, e), r| (s.min(r.start), e.max(r.end)));
+            (s, e, s, e, false)
+        } else {
+            return;
+        };
+        if !self.model.read(cx).edits_since(since) {
+            self.list_edits.clear();
+            return;
+        }
+        // Earlier edits of this action follow the text.
+        let delta = nb as isize - ob as isize;
+        for e in &mut self.list_edits {
+            if e.at >= ob {
+                e.at = e.at.saturating_add_signed(delta);
+                e.end = e.end.saturating_add_signed(delta);
+            } else if e.end > oa {
+                e.at = e.at.min(na);
+                e.end = e.end.max(ob).saturating_add_signed(delta).max(nb);
+            }
+        }
+        let line = |l: usize| numbering_line(old, old_styles, old_ghosts, l);
+        let (lo, hi) = (old.line_of(oa), old.line_of(ob));
+        let from = if old.lines[lo].char_start == oa { lo } else { lo + 1 };
+        let was = crate::renumber::before(old.lines.len(), &line, lo, hi, from);
+        if !was.in_order {
+            return;
+        }
+        let item_before = one_line.then(|| crate::renumber::item(&line(lo)).is_some());
+        if self.list_edits.is_empty() {
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                this.update(cx, |v, cx| v.renumber_lists(cx)).ok();
+            });
+        }
+        self.list_edits.push(ListEdit { at: na, end: nb, was, item_before });
+    }
+
+    /// Numbers again the lists this action's edits touched (`note_list_edit`), as one undo step,
+    /// the caret and selection keeping their place in the text.
+    fn renumber_lists(&mut self, cx: &mut Context<Self>) {
+        if self.mode != Mode::Page {
+            self.list_edits.clear();
+            return;
+        }
+        self.refresh_index(cx);
+        let mut edits = std::mem::take(&mut self.list_edits);
+        edits.sort_by_key(|e| std::cmp::Reverse(e.at));
+        let idx = self.index.clone();
+        let (styles, ghosts) = (self.styles.clone(), self.ghosts.clone());
+        let line = |l: usize| numbering_line(&idx, &styles, &ghosts, l);
+        let mut changes: Vec<(Range<usize>, String)> = Vec::new();
+        for e in edits {
+            if e.end > idx.len() {
+                continue;
+            }
+            let (lo, hi) = (idx.line_of(e.at), idx.line_of(e.end));
+            if e.item_before.is_some_and(|was| lo == hi && was == crate::renumber::item(&line(lo)).is_some()) {
+                continue;
+            }
+            let from = if idx.lines[lo].char_start == e.at { lo } else { lo + 1 };
+            for (l, digits, text) in crate::renumber::plan(idx.lines.len(), &line, lo, hi, from, &e.was) {
+                let s = idx.line_str(l);
+                let start = idx.lines[l].char_start + s[..digits.start].chars().count();
+                let r = start..start + digits.len();
+                if !changes.iter().any(|(c, _)| c.start < r.end && r.start < c.end) && !ghosts.iter().any(|g| g.start < r.end && r.start < g.end) {
+                    changes.push((r, text));
+                }
+            }
+        }
+        if changes.is_empty() {
+            return;
+        }
+        changes.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));
+        let map = |c: usize, changes: &[(Range<usize>, String)]| {
+            changes.iter().fold(c, |c, (r, t)| if c >= r.end { c + t.len() - r.len() } else { c })
+        };
+        let sel = map(self.sel.start, &changes)..map(self.sel.end, &changes);
+        self.renumbering = true;
+        self.model.update(cx, |m, _| m.doc.break_undo_group());
+        for (r, t) in &changes {
+            if !self.model.update(cx, |m, cx| m.replace(cx, r.clone(), t)) {
+                break;
+            }
+        }
+        self.model.update(cx, |m, _| m.doc.break_undo_group());
+        self.index_version = 0;
+        self.refresh_index(cx);
+        self.renumbering = false;
+        let n = self.index.len();
+        self.sel = sel.start.min(n)..sel.end.min(n);
+        cx.emit(ViewEvent::Edited);
+        cx.notify();
     }
 
     pub fn index(&self) -> &Rc<TextIndex> {
@@ -3418,6 +3552,17 @@ fn map_through_diff(old: &TextIndex, new: &TextIndex, c: usize) -> usize {
         new.byte_to_char(b - old_end + new_end)
     } else {
         new.byte_to_char(new_end)
+    }
+}
+
+/// Line `l` as list numbering sees it (`renumber.rs`).
+fn numbering_line<'a>(idx: &'a TextIndex, styles: &[LineStyle], ghosts: &[Range<usize>], l: usize) -> crate::renumber::Line<'a> {
+    let info = idx.lines[l];
+    let (s, e) = (info.char_start, info.char_start + info.char_len);
+    crate::renumber::Line {
+        text: idx.line_str(l),
+        listed: styles.get(l).is_some_and(|st| matches!(st.kind, BlockKind::List | BlockKind::Task { .. })),
+        ghost: info.char_len > 0 && ghosts.iter().any(|g| g.start <= s && e <= g.end),
     }
 }
 

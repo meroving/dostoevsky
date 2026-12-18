@@ -467,6 +467,19 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   spot takes it back first (`PendingTidy`), so a word deleted to be retyped keeps its spaces.
   Single-character ⌫ and ⌦, code and fenced blocks are left alone; ⌘X and moving a cut with ⌘V
   keep the cut on the page, and the final text and `place_at` already tidy round it.
+- **Numbered lists keep counting** (`renumber.rs`, `view.rs` `note_list_edit` /
+  `renumber_lists`): when an edit adds, removes or moves items (Return in the middle, deleting
+  lines, ⌫ joining, a paste, ⌘X, Put Back, a drop), the lists round it are numbered again from
+  their first number, or from the number the first item had if the edit took it. A list is a run of
+  `N.` or `N)` items at one indent, through blank lines, deeper lines and lines shown as a cut,
+  which don't count, as the final text has none of them. Only a list whose numbers were in order
+  before the edit is touched: all `1.`, a gap left on purpose, or a number typed by hand over
+  another stays. The view keeps the page as it was before each refresh, so it sees any path to the
+  model; `DocModel::edits_since` makes sure every change since was an edit, so undo, redo, a reload
+  or a change of how cuts show never renumbers. The digits are written once the action is over
+  (`App::defer`), after as-you-type and tidying, as an undo step of their own: ⌘Z takes back only
+  the numbering, and a list left out of order is then left alone. Export reads only the first
+  number, as CommonMark does, so this is for the page and the file.
 
 ## 13. Export (dsky-6kw, mockup export)
 

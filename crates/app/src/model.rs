@@ -25,6 +25,9 @@ pub struct DocModel {
     discarded: Vec<(usize, doc_format::DetachedGroup, u64)>,
     /// Stable whatever entity holds it; a cut on the clipboard names it.
     pub uid: u64,
+    /// The versions a run of edits went from and to (`edits_since`).
+    edit_from: u64,
+    edit_to: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +52,8 @@ impl DocModel {
             warnings: Vec::new(),
             discarded: Vec::new(),
             uid: doc_model::new_link(),
+            edit_from: 0,
+            edit_to: 0,
         }
         .presented()
     }
@@ -98,9 +103,20 @@ impl DocModel {
     ) -> Result<R, EditError> {
         let r = f(&mut self.doc);
         if r.is_ok() {
+            let was = self.version;
             self.changed(cx);
+            if self.edit_to != was {
+                self.edit_from = was;
+            }
+            self.edit_to = self.version;
         }
         r
+    }
+
+    /// Whether everything that changed since `version` was an edit: not undo or redo, a reload, or
+    /// a change of how cuts show.
+    pub fn edits_since(&self, version: u64) -> bool {
+        self.edit_to == self.version && self.edit_from <= version
     }
 
     pub fn replace(&mut self, cx: &mut Context<Self>, r: Range<usize>, t: &str) -> bool {

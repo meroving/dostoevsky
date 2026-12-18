@@ -56,6 +56,7 @@ mod project_sheets;
 mod project_ui;
 #[cfg(windows)]
 mod recycle_bin;
+mod renumber;
 mod review;
 mod review_text;
 mod sound;

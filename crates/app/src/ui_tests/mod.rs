@@ -10,6 +10,7 @@ mod files;
 mod l10n;
 mod language;
 mod layout;
+mod lists;
 #[cfg(not(target_os = "macos"))]
 mod menu_bar;
 mod ghosts;
