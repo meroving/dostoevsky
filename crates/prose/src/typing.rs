@@ -87,7 +87,7 @@ pub fn dialogue_dash(lang: Lang) -> Option<&'static str> {
     }
 }
 
-/// A paragraph that's a Markdown list item, so a `- ` under it is the next item.
+/// A paragraph that's a Markdown list item.
 pub fn is_list_item(line: &str) -> bool {
     let t = line.trim_start();
     if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") {
@@ -135,13 +135,14 @@ const ABBREVIATIONS: &[&str] = &[
 ];
 
 /// Whether a letter typed after `before` (the paragraph's text before it) starts a sentence: at
-/// the paragraph's start (after any Markdown marker or a dialogue dash), or after a space that
-/// follows a full stop, ? or ! — not after an abbreviation, a number's stop, an ellipsis, or a ?
-/// or ! inside a closing quote (“Is it you?” she asked).
+/// the paragraph's start (after a heading's or a quote's marker or a dialogue dash, not a list's),
+/// or after a space that follows a full stop, ? or ! — not after an abbreviation, a number's stop,
+/// an ellipsis, or a ? or ! inside a closing quote (“Is it you?” she asked).
 pub fn starts_sentence(before: &str, _lang: Lang) -> bool {
     let body = strip_markers(before);
     if body.trim().is_empty() {
-        return true;
+        // A list item holds a word as often as a sentence.
+        return !is_list_item(before.trim_start_matches(['>', ' ']));
     }
     if !before.chars().next_back().is_some_and(char::is_whitespace) {
         return false;
@@ -287,8 +288,11 @@ mod tests {
         assert!(s(""));
         assert!(s("  "));
         assert!(s("# "));
-        assert!(s("- "));
-        assert!(s("1. "));
+        assert!(s("> "));
+        assert!(!s("- "), "a list item");
+        assert!(!s("  1. "));
+        assert!(!s("> * "));
+        assert!(s("- Milk. "));
         assert!(s("—\u{a0}"));
         assert!(s("It rained. "));
         assert!(s("Really? "));

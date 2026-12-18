@@ -380,21 +380,22 @@ fn ed_7_undo_takes_back_only_the_fix() {
     assert_eq!(ui.text(), "\"", "the plain quote that was typed");
 }
 
-/// dsky-kabo, dsky-55uo.4: a Russian page gets «», „“ inside, and a dash for speech, but not
-/// under a list.
+/// dsky-kabo, dsky-55uo.4: a Russian page gets «», „“ inside, and a dash for speech from `--`,
+/// while `- ` starts a list that Return carries on.
 #[test]
 fn ed_7_quotes_and_dialogue_in_the_texts_language() {
     let para = "Он вышел на улицу и долго стоял у ворот, не зная, что это было и как.";
     let mut ui = Ui::open(&format!("{para}\n"));
     ui.caret_at(para.chars().count() + 1);
-    ui.type_text("- да, \"это \"так\"\", - сказал он.");
+    ui.type_text("-- да, \"это \"так\"\", - сказал он.");
     assert_eq!(ui.text(), format!("{para}\n—\u{a0}Да, «это „так“», - сказал он."));
 
-    let list = "- яблоки и груши, и это всё, что он купил на рынке";
-    let mut ui = Ui::open(&format!("{list}\n"));
-    ui.caret_at(list.chars().count() + 1);
-    ui.type_text("- сливы");
-    assert_eq!(ui.text(), format!("{list}\n- Сливы"), "a list stays a list");
+    let mut ui = Ui::open(&format!("{para}\n"));
+    ui.caret_at(para.chars().count() + 1);
+    ui.type_text("- яблоки и груши, и это всё, что он купил на рынке");
+    ui.keys("enter");
+    ui.type_text("сливы");
+    assert_eq!(ui.text(), format!("{para}\n- яблоки и груши, и это всё, что он купил на рынке\n- сливы"), "a list stays a list");
 
     let mut ui = Ui::open("\n");
     ui.caret_at(0);

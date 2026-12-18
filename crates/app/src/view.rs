@@ -1419,10 +1419,9 @@ impl TextView {
         let line = self.index.line_of(caret);
         let line_start = self.index.lines[line].char_start;
         let before = self.index.slice(line_start..caret).to_string();
-        let prev_line = if line > 0 { self.index.line_str(line - 1).to_string() } else { String::new() };
         let window = self.index.slice(caret.saturating_sub(20_000)..caret).to_string();
         let (lang, lone_i) = self.typing_lang(caret, cx);
-        let input = crate::as_you_type::Input { line: &before, prev_line: &prev_line, window: &window, line_start, caret, lang, lone_i, smart, caps };
+        let input = crate::as_you_type::Input { line: &before, window: &window, line_start, caret, lang, lone_i, smart, caps };
         let mut fixes = crate::as_you_type::fixes(&input, typed);
         if let Some(fix) = typos.then(|| self.typo_fix(&input, typed, &fixes, cx)).flatten() {
             fixes.push(fix);

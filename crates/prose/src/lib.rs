@@ -21,7 +21,7 @@ pub use sentence::{sentences, Sentence};
 pub use tag::tag;
 pub use token::{Class, Token};
 pub use tidy::{after_delete, after_paste, Fix as TidyFix};
-pub use typing::{capitalise_i, dialogue_dash, fix_double_capitals, in_address, in_code, is_list_item, quotes, smart_quote, starts_sentence, Quotes};
+pub use typing::{capitalise_i, dialogue_dash, fix_double_capitals, in_address, in_code, quotes, smart_quote, starts_sentence, Quotes};
 
 /// `None` when the language isn't one the app knows.
 pub fn reading(text: &str) -> Option<(Lang, Stats)> {

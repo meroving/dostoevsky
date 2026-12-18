@@ -436,14 +436,14 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   (`declined_fix`) until the caret moves on. Two switches, both a project can have of its own:
   *Smart punctuation* (quotes, `--` → —, `...` → …, `->` / `<-` → → / ←, the dialogue dash) and
   *Fix capitals* (THe → The but not CDs or OK, English's lone *i* and its contractions, a sentence's
-  first letter after . ? ! or a paragraph's markers, not after an abbreviation, a number's stop, an
-  ellipsis or a ? or ! inside a closing quote). Quotes and the dash follow the **text's** language
+  first letter after . ? ! or a paragraph's markers but not a list item's, not after an abbreviation,
+  a number's stop, an ellipsis or a ? or ! inside a closing quote). Quotes and the dash follow the **text's** language
   (`prose::detect` on 16k characters round the caret, read again when the page's length moves by
   2,000, or by 40 while it can't tell yet), else the UI's: “ ” ‘ ’ in English and Portuguese, „ “ ‚ ‘
   in German, « » with „ “ inside in Russian, « » with “ ” inside in French (padded with U+00A0),
-  Spanish and Italian. A typed `- ` turns into the dialogue dash at the first letter in Russian,
-  French, Italian and Portuguese (`— `, a no-break space) and Spanish (`—`, touching), unless the
-  paragraph above is a list item. Nothing happens in fields, notes, IME composition, `` `code` ``,
+  Spanish and Italian. A paragraph opened with `-- ` (or `— `) gets the dialogue dash in Russian,
+  French, Italian and Portuguese (`— `, a no-break space) and Spanish (`—`, touching); a typed `- `
+  is always a list's marker, never the dash. Nothing happens in fields, notes, IME composition, `` `code` ``,
   fenced blocks, web or e-mail addresses; text already there is never changed.
 - **Correct typos** (`as_you_type::ended_word`, `view.rs` `typo_fix`, `Speller::correction`;
   dsky-nke1.6, mockup `internal/mockups/tidy-edits.html`): a third switch beside the two, off at
