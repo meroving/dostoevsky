@@ -12,7 +12,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The same ureq the AI client uses.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-sha2 = "0.10"
+sha2 = "0.11"
 ed25519-dalek = "3"
 hex = "0.4"
 
@@ -25,7 +25,7 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Thre
 
 [dev-dependencies]
 # A new signing key (examples/keygen.rs).
-getrandom = "0.3"
+getrandom = "0.4"
 
 [features]
 # DOSTOEVSKY_UPDATE_KEY=<hex public key> replaces the release key, and http:// feeds are allowed:
