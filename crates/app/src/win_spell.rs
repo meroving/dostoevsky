@@ -159,7 +159,7 @@ impl Speller for WinSpeller {
 fn added_words() -> Vec<String> {
     let Some(dir) = std::env::var_os("APPDATA") else { return Vec::new() };
     let Ok(bytes) = std::fs::read(std::path::Path::new(&dir).join("Microsoft").join("Spelling").join("neutral").join("default.dic")) else { return Vec::new() };
-    let units: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect();
     String::from_utf16_lossy(&units).trim_start_matches('\u{feff}').lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
 }
 
