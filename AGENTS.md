@@ -8,7 +8,7 @@ When a change is done and verified, commit it at once, without asking and withou
 
 ## Build & Test
 
-Rust is pinned by `rust-toolchain.toml` (1.100.1; gpui-pre needs ≥ 1.95).
+Rust is pinned by `rust-toolchain.toml` (1.100.1, the workspace's MSRV; vendor/gpui/PATCHES.md says what that took).
 
 ```bash
 cargo run -p dostoevsky [file.md…]           # the app
@@ -27,10 +27,10 @@ scripts/run_flows.sh [flow…]                 # PRD §7 flows against the real 
 scripts/e2e_bundle.sh                        # bundled .app via LaunchServices: save, recent, folder, kill -9, FSEvents
 scripts/e2e_update.sh                        # a real update: local signed feed → Restart to Update / Quit → helper swaps the .app
 scripts/e2e_update_linux.sh                  # the same for the AppImage, in a Linux desktop session (the VM)
-scripts/check_private_api.sh target/release/dostoevsky   # no private Apple API in the binary (vendor/gpui-pre-macos)
-cargo test -p gpui-pre-windows right_to_left # Windows: Hebrew and Arabic not mirrored (vendor/gpui-pre-windows, PATCHES.md)
-cargo test -p gpui-pre-windows us_keys       # Windows: shortcuts in non-Latin keyboard layouts (vendor/gpui-pre-windows, PATCHES.md)
-cargo test -p gpui-pre-linux handed_token    # Linux: a later launch's activation token brings the window forward (vendor/gpui-pre-linux, PATCHES.md)
+scripts/check_private_api.sh target/release/dostoevsky   # no private Apple API in the binary (vendor/gpui_platform_macos)
+cargo test -p gpui_platform_windows right_to_left  # Windows: Hebrew and Arabic not mirrored (vendor/gpui_platform_windows, PATCHES.md)
+cargo test -p gpui_platform_windows us_keys        # Windows: shortcuts in non-Latin keyboard layouts (vendor/gpui_platform_windows, PATCHES.md)
+cargo test -p gpui_platform_linux handed_token     # Linux: a later launch's activation token brings the window forward (vendor/gpui_platform_linux, PATCHES.md)
 DOSTOEVSKY_PERF=1 cargo run --release -p dostoevsky big.md                 # per-keystroke timings
 scripts/bundle.sh                            # universal Dostoevsky.app + .dmg (see docs/RELEASE.md)
 scripts/appimage.sh                          # Linux: target/bundle/Dostoevsky-X.Y.Z-<x86_64|aarch64>.AppImage, for the machine it runs on (CI builds both)
@@ -72,7 +72,7 @@ The product spec and decision records are maintained separately and aren't publi
 - `crates/update`: automatic updates with no UI (TECH-NOTES §14): `version.json`, resumable
   downloads, the Ed25519 release key, the Mac's staged .dmg app and one-step swap, Windows' msiexec,
   and the helper (`dostoevsky --apply-update`) that installs once the app has quit.
-- `crates/app` (binary `dostoevsky`, gpui-kit 0.8): `view.rs` is the custom text element
+- `crates/app` (binary `dostoevsky`, gpui-kit 1.0 on GPUI 0.3): `view.rs` is the custom text element
   (`TextView` + `PageElement`) used for the page, Overflow notes and fields; `workspace.rs`
   is the window; `title_bar.rs` is its title bar off the Mac (Windows' caption buttons, Linux's client-side frame, a first window inside the work area) and `menu_bar.rs` the menus drawn in it there; `panels.rs` (which side each panel tab lives on, dragging tabs between the headers, what a side shows), `sidebar.rs`, `overflow.rs` (the Drawer panel; `drawer.rs` keeps a project's drawer), `context_menu.rs`, `panel_foot.rs` (the left panel's foot: Open, Save, Finder, Settings; the Project tab with no project), `sheets.rs` (source view,
   shortcuts, preferences, import, detached), `find.rs`, `external.rs` (FSEvents), `instance.rs` (off the Mac one app process: a later launch hands its files to the first over a named pipe or Unix socket),
