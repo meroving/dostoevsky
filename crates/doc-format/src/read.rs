@@ -853,7 +853,6 @@ impl Reader {
 
     /// Returns whether the spot was found.
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
     fn plant_cut(&mut self, page: &mut Vec<TreeNode>, body: &[char], blocks: &[Block], spot: &Spot, n: &TreeNote, look: Option<Look>, space: Option<Side>) -> bool {
         let make = || {
             let mut content = n.content.clone();
