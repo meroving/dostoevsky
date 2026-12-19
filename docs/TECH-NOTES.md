@@ -2,13 +2,13 @@
 
 Companion to the product spec (the PRD, kept by the maintainers; requirement IDs such as `ALT-7` come from it). This is how the requirements map onto Rust and gpui-kit, and where the risks are. It is not a full design doc; each milestone refines it.
 
-> Component names in §4 were checked against docs.rs/gpui-kit 0.8.0 and gpui-kit.com (2026-10-22). The GPUI internals in §3 and §6 (`PathBuilder`, `EntityInputHandler`, `request_animation_frame`, …) follow upstream Zed GPUI. Confirm them against the pinned `gpui-pre` 0.3.9 during the M0 spike.
+> Component names in §4 were checked against docs.rs/gpui-kit 0.8.0 and gpui-kit.com (2026-10-22). The GPUI internals in §3 and §6 (`PathBuilder`, `EntityInputHandler`, `request_animation_frame`, …) follow upstream Zed GPUI, which the app now runs as the crates.io `gpui` 0.3.0 through gpui-kit 1.0.
 
 ## 1. Stack
 
 | Concern | Choice |
 |---|---|
-| UI | `gpui-kit = "0.8"`, which re-exports GPUI (`gpui_kit::*`, pinned to the `gpui-pre` 0.3.9 snapshot), `base` and `assets`. Its `component` feature (gpui-component) stays off: nothing uses it, and its `init` lists every font on the system (see "Cold start"). **Pin exact versions** in `Cargo.lock`; upgrade on purpose. |
+| UI | `gpui-kit = "=1.0.0"`, which re-exports GPUI (`gpui_kit::*`; its `gpui-pre` feature brings the crates.io `gpui` 0.3.0), `base` and `assets`. Its `component` feature (gpui-component) stays off: nothing uses it, and its `init` lists every font on the system (see "Cold start"). **Pin exact versions** in `Cargo.lock`; upgrade on purpose. |
 | Text storage | `ropey` (rope, char-indexed). The page is too big for `String` splicing at 100k words. |
 | Markdown | `pulldown-cmark` (block structure, inline spans, source offsets) |
 | Serialization | `serde`, `serde_json` (JSON Lines meta) |
@@ -114,7 +114,7 @@ cx.bind_keys([
 
 - The bare ↑/↓ binding is conditional: `PageView` adds the `hovering_group` identifier to its `KeyContext` only while the pointer is over a group **and** the layer is on (PRD ALT-7). Otherwise the arrows fall through to caret movement.
 - **Off the Mac** (dsky-fbso.8) the bindings are the Mac's, each keystroke through `actions::off_mac`, context-free: ⌘ → Ctrl; ⌥⌘ → Alt (alternatives, marks, comments; Alt+C/W in find, as VS Code); ⌃⌘ → Alt+Shift (sentences, grow/shrink, Zen, typewriter); ⌥ on arrows and erase keys → Ctrl (words, paragraphs); ⌘ on arrows → Home/End, Ctrl+Home/End; ⌘⌫ → Ctrl+Shift+Backspace. Each system's own: Print Ctrl+P (so the project list is Ctrl+Shift+P), Replace Ctrl+H, View Source Ctrl+U, Full Screen F11, Delete trashes a project's file. Gone: the Emacs ⌃ keys (they'd shadow Ctrl shortcuts), Hide, Minimize, the character palette, and select-by-sentence (Ctrl+Alt+Shift+arrows move GNOME windows between workspaces; the action stays in the menu). Labels read "Ctrl+Shift+A". UI tests type Mac keys; `Ui::keys` translates them and `ui_tests::key_label("⇧⌘A")` gives the label to expect, so one test checks both. A key named in a sentence goes through `os_text::key` as the argument of its `tr!` (`undo = os_text::key("⌘Z")`), as do the footer chips and menus' key slots, so no translated string holds a glyph: off the Mac "⌘Z" reads "Ctrl+Z", "⇥" reads "Tab".
-- **Keyboard layouts on the Mac** (dsky-n4o): the default bindings load through GPUI's Mac keyboard mapper (`keymap::layout_mapper`, `use_key_equivalents`), which moves a shortcut whose key the layout types only with ⌥ to where macOS's own menus move it: on a German keyboard ⌘[ / ⌘] / ⌘/ are ⌘Ö / ⌘Ä / ⌘ß, ⌘= is ⌘*. The tables are Apple's, per layout, in `vendor/gpui-pre-macos/src/keyboard.rs`; a layout not listed (US, ABC, Russian, which types shortcuts in its Latin layer) moves nothing. Menus and the shortcuts sheet show the moved keys, since both read the live bindings. Switching layouts rebinds and redraws the menus. keymap.json's bindings mean the keys as written. `keymap::tests` reads every table and checks that no two defaults land on one key.
+- **Keyboard layouts on the Mac** (dsky-n4o): the default bindings load through GPUI's Mac keyboard mapper (`keymap::layout_mapper`, `use_key_equivalents`), which moves a shortcut whose key the layout types only with ⌥ to where macOS's own menus move it: on a German keyboard ⌘[ / ⌘] / ⌘/ are ⌘Ö / ⌘Ä / ⌘ß, ⌘= is ⌘*. The tables are Apple's, per layout, in `vendor/gpui_platform_macos/src/keyboard.rs`; a layout not listed (US, ABC, Russian, which types shortcuts in its Latin layer) moves nothing. Menus and the shortcuts sheet show the moved keys, since both read the live bindings. Switching layouts rebinds and redraws the menus. keymap.json's bindings mean the keys as written. `keymap::tests` reads every table and checks that no two defaults land on one key.
 - User overrides: load `~/.config/dostoevsky/keymap.json` with `KeyBinding::load` (fallible) and report bad entries in a toast instead of panicking.
 - Text size: ⌘= / ⌘− / ⌘0 (`TextBigger` / `TextSmaller` / `TextDefaultSize`) step the four sizes Preferences → Page offers, so the keys and the chips move one `prefs.font_size`. macOS reports ⌘⇧= as the key "+" with no shift, so TextBigger binds both `cmd-+` and `cmd-=`: the native menu bar shows a binding's *first* match (⌘+, as Pages and Safari draw Bigger) while the shortcuts sheet's lookup takes the *last* (⌘=) — each by design of those surfaces.
 - Note for later ports: some Linux desktops intercept Ctrl+Alt+↑/↓.
@@ -241,7 +241,7 @@ Where the implementation differs from the plan above, and why:
 | gpui-kit `Dialog`/`Sheet`/`Menu` | Sheets, menus and the sidebar are plain divs with the theme tokens, to match the mockups exactly. Native `window.prompt` is used for confirmations. |
 | `TestAppContext` flow tests | `--features shots` runs JSON-lines scripts against the real app and renders windows offscreen (`Window::render_to_image`); `scripts/run_flows.sh` runs the PRD §7 flows and checks the saved files. Scripts name places by text or group (`{"hover": {"group": 0}}`, `{"select": "friction"}`), never by pixels, and check state along the way with `{"expect": …}`; a failed expectation exits 1 and fails the run (`src/shots.rs` lists the steps). `scripts/e2e_bundle.sh` drives the bundled app the same way (`bundle.sh` with `FEATURES=shots` and its own `BUNDLE_ID`) launched by `open` as Finder would, with the steps inline in `DOSTOEVSKY_SCRIPT=hex:…`, `{"say": …}` markers for the shell and `{"wait_for": …}` instead of sleeps. |
 | Separate Overflow `PageElement` | One `TextView` serves the page, a note being edited and single-line fields (`Mode::{Page, Note, Field}`). |
-| Rust toolchain | Pinned to 1.100.1 (`rust-toolchain.toml`): gpui-pre 0.3.9 uses `std::hint::cold_path` (stable in 1.95). |
+| Rust toolchain | Pinned to 1.100.1 (`rust-toolchain.toml`), the workspace's MSRV: gpui 0.3.0 uses `std::hint::cold_path` (stable in 1.95), and its `std::mem::DropGuard`, unstable on 1.100, is a local copy in `vendor/gpui` (PATCHES.md). |
 
 ## 11. AI (v2, epic dsky-vvw)
 
@@ -339,7 +339,7 @@ Latin and Cyrillic, left to right, so the text engine needed nothing.
   `DESKTOP_STARTUP_ID`; message version 2, version 1 still read) and the window comes forward with
   it (dsky-67pw.3): GPUI's own `activate()` asks the compositor for a token of its own, which GNOME
   refuses to an app that isn't in front and only says "Dostoevsky is ready". A patched
-  `gpui-pre-linux` (`vendor/gpui-pre-linux`, PATCHES.md) takes the token for the next `activate()`:
+  `gpui_platform_linux` (`vendor/gpui_platform_linux`, PATCHES.md) takes the token for the next `activate()`:
   `xdg_activation_v1.activate` on Wayland, the startup ID's `_TIME` as `_NET_ACTIVE_WINDOW`'s
   timestamp on X11.
 - **The AppImage joins the desktop** (`desktop_entry.rs`, dsky-fbso.27, mockup linux-desktop): a

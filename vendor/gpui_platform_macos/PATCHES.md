@@ -38,8 +38,6 @@ already allows `unexpected_cfgs`, so no `deprecated` lint entry was added here.
 
 `scripts/check_private_api.sh target/release/dostoevsky` (run from the workspace root) fails if a
 private selector is back in the binary; the release workflow runs it on the signed universal app.
-Its message still names the older `vendor/gpui-pre-macos` folder, but the check itself is on the
-binary.
 
 ## Building and testing
 
