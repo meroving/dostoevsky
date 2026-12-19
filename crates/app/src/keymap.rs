@@ -256,7 +256,7 @@ mod tests {
             gpui_kit::KeybindingKeystroke::from_keystroke(keystroke)
         }
 
-        fn get_key_equivalents(&self) -> Option<&rustc_hash::FxHashMap<char, char, rustc_hash::FxBuildHasher>> {
+        fn get_key_equivalents(&self) -> Option<&rustc_hash::FxHashMap<char, char>> {
             None
         }
     }

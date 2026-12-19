@@ -1,13 +1,13 @@
+//! Under `--features hotpath-alloc` the perf tests report through hotpath, whose guard each test
+//! builds for its own report; the counting allocator lives at the crate root (main.rs). Without
+//! the feature the guard does nothing and the tests are unchanged.
+
 use std::time::{Duration, Instant};
 
 use doc_model::{Document, Scope, Source};
 
 use crate::model::DocModel;
 use crate::ui_tests::Ui;
-
-/// Under `--features hotpath-alloc` the perf tests report through hotpath, whose guard each test
-/// builds for its own report; the counting allocator lives at the crate root (main.rs). Without
-/// the feature the guard does nothing and the tests are unchanged.
 
 const PARA: &str = "Most of the friction in writing comes from choosing too early, and the other \
 candidates quietly disappear before you can judge them in context with the real sentence.";
