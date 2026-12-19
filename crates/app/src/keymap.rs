@@ -264,11 +264,19 @@ mod tests {
     /// (keystrokes, context) → action, for the default bindings as `layout` lays them out.
     #[cfg(target_os = "macos")]
     fn bound(layout: &Layout) -> Vec<(String, String, &'static str)> {
-        super::default_bindings(&[], layout)
-            .iter()
-            .map(|b| {
-                let keys = b.keystrokes().iter().map(|k| format!("{:?} {}", k.modifiers(), k.key())).collect::<Vec<_>>().join(" ");
-                (keys, format!("{:?}", b.predicate()), b.action().name())
+        crate::actions::default_bindings_spec()
+            .into_iter()
+            .filter_map(|(keys, ctx, action)| {
+                let keys = keys
+                    .split_whitespace()
+                    .map(|k| {
+                        let k = gpui_kit::Keystroke::parse_with_os(k, gpui_kit::OperatingSystem::Mac).ok()?;
+                        let k = gpui_kit::KeybindingKeystroke::new_with_mapper(k, true, layout);
+                        Some(format!("{:?} {}", k.modifiers(), k.key()))
+                    })
+                    .collect::<Option<Vec<_>>>()?
+                    .join(" ");
+                Some((keys, format!("{ctx:?}"), action.name()))
             })
             .collect()
     }
