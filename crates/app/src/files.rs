@@ -1,4 +1,4 @@
-use rustc_hash::FxHasher;
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::{self, Write};
@@ -124,8 +124,10 @@ fn write_beside(path: &Path, bytes: &[u8]) -> io::Result<()> {
     result
 }
 
+/// A path's name for its data under the support folder (`Backups/`, `Export/`, `Projects/`).
+/// It must not change between versions, or an update loses that data: keep `DefaultHasher`.
 pub(crate) fn path_key(path: &Path) -> String {
-    let mut h = FxHasher::default();
+    let mut h = DefaultHasher::new();
     path.hash(&mut h);
     format!("{:016x}", h.finish())
 }
@@ -437,6 +439,14 @@ pub fn is_markdown(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A path's key names its backups, export settings and project state on disk, so a new
+    /// version must give the same key as the last one.
+    #[cfg(unix)]
+    #[test]
+    fn path_key_is_the_same_in_every_version() {
+        assert_eq!(path_key(Path::new("/Users/writer/Novel/Chapter 1.md")), "5e34f705795c9d9b");
+    }
 
     /// FILE-3
     #[test]
