@@ -580,8 +580,9 @@ fn step_once(step: &Value, ws: &WeakEntity<Workspace>, window: &mut Window, cx: 
             Err(e) => fail(format!("alt: {e}")),
         });
     } else if let Some(k) = step.get("keys").and_then(Value::as_str) {
+        let os = cx.platform_info().os;
         for ks in k.split_whitespace() {
-            if let Ok(ks) = Keystroke::parse(ks) {
+            if let Ok(ks) = Keystroke::parse_with_os(ks, os) {
                 window.dispatch_keystroke(ks, cx);
             }
         }

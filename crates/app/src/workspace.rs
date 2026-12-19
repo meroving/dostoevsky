@@ -1948,7 +1948,7 @@ impl Render for Workspace {
         let update_line = update_line
             .or_else(|| (status.is_none() && !self.typing).then(|| crate::dictionaries::line(self.page.read(cx).caret_lang(cx), cx.entity().downgrade(), cx)).flatten());
 
-        let mut ctx = KeyContext::new_with_defaults();
+        let mut ctx = KeyContext::new_with_defaults(cx.platform_info().os);
         ctx.add("Workspace");
         if self.sidebar.is_some() {
             ctx.add("sidebar");

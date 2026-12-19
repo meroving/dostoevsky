@@ -158,11 +158,17 @@ impl Global for Windows {}
 
 pub fn open_model(model: DocModel, cx: &mut App) -> Option<AnyWindowHandle> {
     let opts = window_options(cx);
-    let handle = gpui_kit::open_window(opts, cx, |window, cx| {
-        cx.new(|cx| Workspace::new(model, window, cx))
+    // What gpui-kit's open_window does (a Base Root around the view), but synchronously: the
+    // app decides on the window at once, and gpui-kit 1.0's open_window only returns a task.
+    let mut built = None;
+    let opened = cx.open_window_sync(opts, |window, cx| {
+        let view = cx.new(|cx| Workspace::new(model, window, cx));
+        built = Some(view.clone());
+        cx.new(|cx| gpui_kit::base::Root::new(view, window, cx))
     });
-    match handle {
-        Ok((h, ws)) => {
+    match opened.map(AnyWindowHandle::from) {
+        Ok(h) => {
+            let ws = built.expect("open_window ran its build closure");
             OPENED.store(true, std::sync::atomic::Ordering::Relaxed);
             cx.default_global::<Windows>().0.push((h, ws.downgrade()));
             #[cfg(feature = "shots")]
@@ -417,14 +423,14 @@ pub fn note_front_window(window: AnyWindowHandle, cx: &mut App) {
 fn open_handed(paths: &[PathBuf], token: Option<String>, cx: &mut App) {
     #[cfg(target_os = "linux")]
     if let Some(token) = token {
-        gpui_linux::hand_activation_token(token);
+        gpui_platform_linux::hand_activation_token(token);
     }
     #[cfg(not(target_os = "linux"))]
     let _ = token;
     open_handed_paths(paths, cx);
     // Used by the first window that came forward, or by none: not left for a later one.
     #[cfg(target_os = "linux")]
-    gpui_linux::hand_activation_token(String::new());
+    gpui_platform_linux::hand_activation_token(String::new());
 }
 
 #[cfg(not(target_os = "macos"))]

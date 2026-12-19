@@ -230,8 +230,7 @@ mod engine {
     async fn prepare_print(title: &str, parent: Option<&ashpd::WindowIdentifier>) -> ashpd::zbus::Result<Option<Prepared>> {
         use std::collections::HashMap;
 
-        use ashpd::zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
-        use ashpd::zbus::{Connection, Error, Proxy};
+        use ashpd::zbus::{Connection, Error, OwnedObjectPath, OwnedVariant, Proxy, Variant};
         use smol::stream::StreamExt;
 
         const DESKTOP: &str = "org.freedesktop.portal.Desktop";
@@ -244,20 +243,20 @@ mod engine {
         let print = Proxy::new(&conn, DESKTOP, "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Print").await?;
         // Print to File names the file after the book.
         let basename = jobs::file_name(title);
-        let settings = HashMap::from([("output-basename", Value::from(basename.as_str()))]);
-        let page_setup: HashMap<&str, Value> = HashMap::new();
-        let options = HashMap::from([("handle_token", Value::from(token.as_str())), ("modal", Value::from(true))]);
+        let settings = HashMap::from([("output-basename", Variant::from(basename.as_str()))]);
+        let page_setup: HashMap<&str, Variant> = HashMap::new();
+        let options = HashMap::from([("handle_token", Variant::from(token.as_str())), ("modal", Variant::from(true))]);
         let window = parent.map(ToString::to_string).unwrap_or_default();
         let _: OwnedObjectPath = print.call("PreparePrint", &(window.as_str(), title, settings, page_setup, options)).await?;
         let answer = answers.next().await.ok_or_else(|| Error::Failure("the print portal didn't answer".into()))?;
-        let (response, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;
+        let (response, results): (u32, HashMap<String, OwnedVariant>) = answer.body().deserialize()?;
         match response {
             0 => {}
             1 => return Ok(None),
             _ => return Err(Error::Failure("the print dialog failed".into())),
         }
         let token = results.get("token").and_then(|v| u32::try_from(v).ok()).ok_or_else(|| Error::Failure("no print token".into()))?;
-        let settings: HashMap<String, OwnedValue> = results.get("settings").and_then(|v| v.try_clone().ok()).and_then(|v| HashMap::try_from(v).ok()).unwrap_or_default();
+        let settings: HashMap<String, OwnedVariant> = results.get("settings").and_then(|v| v.try_clone().ok()).and_then(|v| HashMap::try_from(v).ok()).unwrap_or_default();
         let text = |key: &str| settings.get(key).and_then(|v| v.downcast_ref::<String>().ok());
         Ok(Some(Prepared { token, to_file: text("output-uri").and_then(|u| super::file_path(&u)), format: text("output-file-format") }))
     }

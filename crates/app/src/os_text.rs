@@ -52,7 +52,7 @@ pub fn pc_key(mac: &str) -> String {
     let lower = first.to_lowercase().to_string();
     let k = named.unwrap_or(&lower);
     let Some(pc) = crate::actions::off_mac(&format!("{mods}{k}")) else { return mac.to_string() };
-    let Ok(stroke) = gpui_kit::Keystroke::parse(&pc) else { return mac.to_string() };
+    let Ok(stroke) = gpui_kit::Keystroke::parse_with_os(&pc, gpui_os()) else { return mac.to_string() };
     format!("{}{after}", crate::context_menu::pc_keystroke(&stroke.modifiers, &stroke.key))
 }
 
@@ -71,6 +71,15 @@ fn os() -> Os {
         Os::Windows
     } else {
         Os::Linux
+    }
+}
+
+/// The same system as GPUI names it, to parse a keystroke.
+fn gpui_os() -> gpui_kit::OperatingSystem {
+    match os() {
+        Os::Mac => gpui_kit::OperatingSystem::Mac,
+        Os::Windows => gpui_kit::OperatingSystem::Windows,
+        Os::Linux => gpui_kit::OperatingSystem::Linux,
     }
 }
 

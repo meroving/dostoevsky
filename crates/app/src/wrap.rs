@@ -94,10 +94,12 @@ pub fn justify(line: &mut WrappedLine, width: Pixels, hyphenated: &[bool], hyphe
     let mut layout = LineLayout { font_size: ul.font_size, width: ul.width, ascent: ul.ascent, descent: ul.descent, runs: ul.runs.clone(), len: ul.len };
     let mut k = 0;
     for run in &mut layout.runs {
-        for g in &mut run.glyphs {
+        let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+        for g in &mut glyphs {
             g.position.x += shift[k];
             k += 1;
         }
+        run.glyphs = glyphs.into_iter().collect();
     }
     layout.width += acc;
     let wrapped = WrappedLineLayout {
@@ -279,7 +281,7 @@ mod tests {
             .map(|(i, (index, _))| ShapedGlyph { id: GlyphId(0), position: point(px(10. * i as f32), px(0.)), index, is_emoji: false })
             .collect::<Vec<_>>();
         let width = px(10. * glyphs.len() as f32);
-        LineLayout { font_size: px(10.), width, runs: vec![ShapedRun { font_id: FontId(0), glyphs }], len: text.len(), ..Default::default() }
+        LineLayout { font_size: px(10.), width, runs: vec![ShapedRun { font_id: FontId(0), glyphs: glyphs.into_iter().collect() }], len: text.len(), ..Default::default() }
     }
 
     fn rows(text: &str, width: Pixels) -> Vec<String> {

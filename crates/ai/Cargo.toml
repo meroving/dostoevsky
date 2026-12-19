@@ -14,8 +14,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-segmentation = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-sha2 = "0.10"
-base64 = "0.22"
+sha2 = "0.11"
+base64 = "0.23"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
@@ -29,7 +29,7 @@ keyring-core = "1.1"
 zbus-secret-service-keyring-store = { version = "1.0", features = ["rt-async-io-crypto-rust"] }
 # The same Secret Service client the store uses, to make the default keyring when there's none
 # (a desktop with automatic login has no login keyring; dsky-fbso.26).
-secret-service = { version = "5.2", features = ["rt-async-io-crypto-rust"] }
+secret-service = { version = "6", features = ["crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = { version = "1.1", default-features = false }
