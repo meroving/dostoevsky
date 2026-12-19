@@ -92,9 +92,13 @@ run_app() {
     "$APP/Contents/MacOS/dostoevsky" "$SCRATCH/doc.md" >>"$SCRATCH/app.log" 2>&1 || true
 }
 
-installed() { # <case> <version>: the helper waited for the app to go and swapped
+installed() { # <case> <version> <dones>: the helper waited for the app to go, swapped, cleared up
   local v=$2 got
-  for _ in $(seq 1 60); do [ "$(version_of "$APP")" = "$v" ] && break; sleep 0.5; done
+  # The helper swaps the apps in one step, then deletes the old one, then logs done: wait for all.
+  for _ in $(seq 1 60); do
+    [ "$(version_of "$APP")" = "$v" ] && [ "$(grep -c "done: 0" "$SCRATCH/support/Updates/updates.log" 2>/dev/null)" = "$3" ] && break
+    sleep 0.5
+  done
   got="$(version_of "$APP")"
   [ "$got" = "$v" ] && ok "$1: installed $got" || bad "$1: the installed version is $got, not $v"
   codesign --verify --strict "$APP" 2>/dev/null && ok "$1: its signature holds" || bad "$1: its signature is broken"
