@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -28,23 +28,23 @@ pub enum PrefsMenu {
 
 #[derive(Default)]
 pub struct Assist {
-    pub models: HashMap<ServiceKind, Models>,
+    pub models: FxHashMap<ServiceKind, Models>,
     /// Cached so the Keychain is asked once per run.
-    keys: HashMap<ServiceKind, Option<String>>,
+    keys: FxHashMap<ServiceKind, Option<String>>,
     /// Set to stop waiting for the browser.
     pub connecting: Option<Arc<AtomicBool>>,
     /// The PKCE verifier that goes with a pasted code.
     pub awaiting_paste: Option<String>,
     pub connect_error: Option<String>,
     /// Keys the system's keychain didn't take: kept here until the app quits.
-    pub unsaved: HashSet<ServiceKind>,
+    pub unsaved: FxHashSet<ServiceKind>,
     pub testing: bool,
     pub test: Option<Result<String, String>>,
     /// Local servers that answered.
-    pub found: HashSet<ServiceKind>,
+    pub found: FxHashSet<ServiceKind>,
     pub menu: Option<PrefsMenu>,
     /// Services whose whole list the model menu shows ("All … models").
-    pub all_models: HashSet<ServiceKind>,
+    pub all_models: FxHashSet<ServiceKind>,
 }
 
 impl Global for Assist {}
@@ -315,7 +315,7 @@ pub fn probe_local(cx: &mut App) {
         .into_iter()
         .map(|k| (k, Prefs::get(cx).ai.service(k).cloned().unwrap_or_else(|| Service::new(k)).base().to_string()))
         .collect();
-    let job = off_thread(move || bases.into_iter().filter(|(_, b)| ai::client::local_running(b)).map(|(k, _)| k).collect::<HashSet<_>>());
+    let job = off_thread(move || bases.into_iter().filter(|(_, b)| ai::client::local_running(b)).map(|(k, _)| k).collect::<FxHashSet<_>>());
     cx.spawn(async move |cx| {
         if let Some(found) = job.await {
             cx.update(|cx| {

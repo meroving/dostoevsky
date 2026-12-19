@@ -20,6 +20,13 @@ split-debuginfo = "packed"
 [profile.dev.package."*"]
 debug = "line-tables-only"
 
+# The profiling build: release speed with full debug info, so the hotpath report and a
+# debugger can name real frames. Turn profiling on with the hotpath features (see the
+# profile-app / profile-perf aliases in .cargo/config.toml); it is never on by default.
+[profile.profiling]
+inherits = "release"
+debug = true
+
 # gpui 0.3.0 with a local DropGuard in place of std::mem::DropGuard, which is unstable on our
 # Rust 1.100 (MSRV). What changed and why: vendor/gpui/PATCHES.md.
 [patch.crates-io]

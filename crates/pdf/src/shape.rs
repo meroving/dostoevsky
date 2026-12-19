@@ -1,7 +1,7 @@
 //! A paragraph's text shaped: each run in one face and writing system, each glyph with the
 //! text it stands for.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::ops::Range;
 use std::str::FromStr;
 
@@ -37,8 +37,8 @@ pub struct Shaped {
 pub struct Shaper<'a> {
     fonts: &'a Fonts,
     language: Option<Language>,
-    plans: HashMap<(Font, Writing, bool), ShapePlan>,
-    fallbacks: HashMap<char, Option<Font>>,
+    plans: FxHashMap<(Font, Writing, bool), ShapePlan>,
+    fallbacks: FxHashMap<char, Option<Font>>,
 }
 
 const RTL: &[Writing] = &[Writing::Adlam, Writing::Arabic, Writing::Hebrew, Writing::Mandaic, Writing::Nko, Writing::Samaritan, Writing::Syriac, Writing::Thaana];
@@ -50,7 +50,7 @@ fn script(writing: Writing) -> Option<Script> {
 impl<'a> Shaper<'a> {
     /// `language`: the document's (`en`, `ru`), for the forms a face keeps for a language.
     pub fn new(fonts: &'a Fonts, language: Option<&str>) -> Shaper<'a> {
-        Shaper { fonts, language: language.and_then(|l| Language::from_str(l).ok()), plans: HashMap::new(), fallbacks: HashMap::new() }
+        Shaper { fonts, language: language.and_then(|l| Language::from_str(l).ok()), plans: FxHashMap::default(), fallbacks: FxHashMap::default() }
     }
 
     /// `text` sits `start` bytes into its paragraph; `tracking` goes after each of its glyphs.

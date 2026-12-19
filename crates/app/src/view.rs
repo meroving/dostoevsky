@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
@@ -307,7 +307,7 @@ type InkKey = (FontId, char, u32);
 
 thread_local! {
     /// Ink boxes by font, char and size: asking the font for each glyph every frame is slow.
-    static INK_BOXES: RefCell<HashMap<InkKey, Option<Bounds<Pixels>>>> = RefCell::new(HashMap::new());
+    static INK_BOXES: RefCell<FxHashMap<InkKey, Option<Bounds<Pixels>>>> = RefCell::new(FxHashMap::default());
 }
 
 /// A glyph, or a hyphen at a break, as Private mode sees it.
@@ -990,7 +990,7 @@ pub struct TextView {
     pub highlights: Rc<Vec<Range<usize>>>,
     pub misspelled: Rc<Vec<Range<usize>>>,
     pub lab: Rc<LabPaint>,
-    spell_cache: HashMap<u64, Rc<Vec<Range<usize>>>>,
+    spell_cache: FxHashMap<u64, Rc<Vec<Range<usize>>>>,
     spell_generation: u64,
     pub current_highlight: Option<usize>,
     pub raised_ghost: Option<Range<usize>>,
@@ -1002,10 +1002,10 @@ pub struct TextView {
     pub hint_after: SharedString,
     pub quiet_when_empty: bool,
     a11y_value: SharedString,
-    cache: RefCell<HashMap<u64, Rc<ShapedLine>>>,
+    cache: RefCell<FxHashMap<u64, Rc<ShapedLine>>>,
     /// The hyphenation language, with the text length and first-line hash it was read from.
     text_lang: Option<(usize, u64, Option<&'static str>)>,
-    style_cache: HashMap<u64, LineStyle>,
+    style_cache: FxHashMap<u64, LineStyle>,
     /// ⌃⌘↑'s steps: shrink retraces them while the selection is still the last grow's.
     grow_steps: Vec<Range<usize>>,
     grown: Option<Range<usize>>,
@@ -1100,7 +1100,7 @@ impl TextView {
             highlights: Rc::new(Vec::new()),
             misspelled: Default::default(),
             lab: Default::default(),
-            spell_cache: HashMap::new(),
+            spell_cache: FxHashMap::default(),
             spell_generation: 0,
             current_highlight: None,
             raised_ghost: None,
@@ -1110,9 +1110,9 @@ impl TextView {
             hint_after: SharedString::default(),
             quiet_when_empty: false,
             a11y_value: SharedString::default(),
-            cache: RefCell::new(HashMap::new()),
+            cache: RefCell::new(FxHashMap::default()),
             text_lang: None,
-            style_cache: HashMap::new(),
+            style_cache: FxHashMap::default(),
             grow_steps: Vec::new(),
             grown: None,
             shift_tap: None,
@@ -2019,7 +2019,7 @@ impl TextView {
             let text = self.index.line_str(b.line);
             let key = {
                 use std::hash::{Hash, Hasher};
-                let mut h = std::collections::hash_map::DefaultHasher::new();
+                let mut h = rustc_hash::FxHasher::default();
                 text.hash(&mut h);
                 h.finish()
             };
@@ -3952,7 +3952,7 @@ impl TextView {
         use std::hash::{Hash, Hasher};
         let n = self.index.len();
         let first = {
-            let mut h = std::hash::DefaultHasher::new();
+            let mut h = rustc_hash::FxHasher::default();
             self.index.lines.first().map(|_| self.index.line_str(0)).unwrap_or("").hash(&mut h);
             h.finish()
         };
@@ -4073,7 +4073,7 @@ impl TextView {
             }
             px(0.)
         };
-        let mut used = HashMap::new();
+        let mut used = FxHashMap::default();
         let mut cache = self.cache.borrow_mut();
         // One source line laid out, Zen writing's ink given as (byte where it starts, alpha).
         let mut lay = |li: usize, zen: &[(usize, f32)]| -> LineBox {
@@ -4142,7 +4142,7 @@ impl TextView {
             let mut cuts: Vec<usize> = cuts.iter().map(|&b| to_sh(b)).collect();
             cuts.dedup();
             let mut runs = Vec::new();
-            let mut key = std::hash::DefaultHasher::new();
+            let mut key = rustc_hash::FxHasher::default();
             s.hash(&mut key);
             pad.hash(&mut key);
             for w in cuts.windows(2) {

@@ -8,5 +8,6 @@ rust-version.workspace = true
 
 [dependencies]
 english = { path = "../english" }
+rustc-hash = "2.1"
 rust-stemmers = "1.2"
 unicode-segmentation = "1"

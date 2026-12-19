@@ -242,7 +242,7 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    struct Layout(std::collections::HashMap<char, char>);
+    struct Layout(rustc_hash::FxHashMap<char, char>);
 
     #[cfg(target_os = "macos")]
     impl gpui_kit::PlatformKeyboardMapper for Layout {
@@ -256,7 +256,7 @@ mod tests {
             gpui_kit::KeybindingKeystroke::from_keystroke(keystroke)
         }
 
-        fn get_key_equivalents(&self) -> Option<&std::collections::HashMap<char, char, rustc_hash::FxBuildHasher>> {
+        fn get_key_equivalents(&self) -> Option<&rustc_hash::FxHashMap<char, char>> {
             None
         }
     }

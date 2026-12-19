@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rustc-hash = "2.1"
 english = { path = "../english" }
 
 [dev-dependencies]

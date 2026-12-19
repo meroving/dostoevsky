@@ -94,6 +94,7 @@ pub struct Ui {
     win: TestAppWindow<Workspace>,
 }
 
+#[hotpath::measure_all]
 impl Ui {
     /// In a 1180×860 window; a trailer may carry groups.
     pub fn open(md: &str) -> Ui {

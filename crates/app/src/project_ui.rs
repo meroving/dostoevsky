@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -188,9 +188,9 @@ pub struct ProjectWindow {
     pub language: Option<&'static str>,
     pub open: bool,
     pub focus: FocusHandle,
-    pub parked: HashMap<PathBuf, Parked>,
-    pub facts: HashMap<PathBuf, Facts>,
-    pub collapsed: HashSet<PathBuf>,
+    pub parked: FxHashMap<PathBuf, Parked>,
+    pub facts: FxHashMap<PathBuf, Facts>,
+    pub collapsed: FxHashSet<PathBuf>,
     pub edit: Option<RowEdit>,
     pub undo: Vec<FileOp>,
     pub drop_at: Option<DropAt>,
@@ -466,7 +466,7 @@ impl ProjectWindow {
     /// Read with the formula of the language most of the words are in.
     pub fn reading_total(&self, live: Option<(&Path, Option<(prose::Lang, prose::Stats)>)>) -> Option<(prose::Lang, prose::Stats)> {
         let mut total = prose::Stats::default();
-        let mut by_lang: HashMap<prose::Lang, usize> = HashMap::new();
+        let mut by_lang: FxHashMap<prose::Lang, usize> = FxHashMap::default();
         for e in self.tree.main.iter().flat_map(|g| g.entries.iter()) {
             let r = match live {
                 Some((p, r)) if p == e.path => r,
@@ -644,8 +644,8 @@ impl Workspace {
             language: project::language(&root),
             open: !memory.panel_closed,
             focus: cx.focus_handle(),
-            parked: HashMap::new(),
-            facts: HashMap::new(),
+            parked: FxHashMap::default(),
+            facts: FxHashMap::default(),
             collapsed: memory.collapsed.into_iter().collect(),
             edit: None,
             undo: Vec::new(),
@@ -1892,7 +1892,7 @@ impl Workspace {
         let rows = p.rows(today, live, live_tasks);
         let summary = p.summary(live);
         let open_total = (kind == Kind::Journal).then(|| p.open_total(live_tasks)).filter(|n| *n > 0);
-        let notes: HashSet<PathBuf> = p.tree.notes.iter().flat_map(|g| g.entries.iter()).map(|e| e.path.clone()).collect();
+        let notes: FxHashSet<PathBuf> = p.tree.notes.iter().flat_map(|g| g.entries.iter()).map(|e| e.path.clone()).collect();
         let notes_key = p.tree.notes_dir.is_some().then(|| p.notes_key());
         let drop_at = if cx.has_active_drag() { p.drop_at.clone() } else { None };
         let notes_dir = p.tree.notes_dir.clone();

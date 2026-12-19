@@ -10,7 +10,7 @@ mod spaces;
 mod text;
 mod write;
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use doc_model::snapshot::{DocTree, TreeNode};
 use doc_model::{Document, GroupId, Scope, Source};
@@ -75,17 +75,17 @@ pub struct Preserved {
     pub unknown_records: Vec<Value>,
     pub invalid_lines: Vec<String>,
     pub doc_fields: Fields,
-    pub group_fields: HashMap<GroupId, Fields>,
+    pub group_fields: FxHashMap<GroupId, Fields>,
     /// Extra fields of variant objects (`at` timestamps…), matched to variants by text.
-    pub variant_fields: HashMap<GroupId, Vec<(String, Fields)>>,
+    pub variant_fields: FxHashMap<GroupId, Vec<(String, Fields)>>,
     /// Unknown fields of `ghost` records (older files), by location.
-    pub ghost_fields: HashMap<String, Fields>,
+    pub ghost_fields: FxHashMap<String, Fields>,
     /// Unknown fields of `stash` records, by note quote.
-    pub stash_fields: HashMap<String, Fields>,
+    pub stash_fields: FxHashMap<String, Fields>,
     /// Unknown fields of `comment` records, by the comment's text.
-    pub comment_fields: HashMap<String, Fields>,
+    pub comment_fields: FxHashMap<String, Fields>,
     /// Ids from the file that are valid but not in the derived form ([`ids`]), by group.
-    pub id_names: HashMap<GroupId, String>,
+    pub id_names: FxHashMap<GroupId, String>,
     pub foreign_trailer: Option<String>,
     pub encoding: Encoding,
 }

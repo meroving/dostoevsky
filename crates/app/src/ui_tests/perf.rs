@@ -1,3 +1,7 @@
+//! Under `--features hotpath-alloc` the perf tests report through hotpath, whose guard each test
+//! builds for its own report; the counting allocator lives at the crate root (main.rs). Without
+//! the feature the guard does nothing and the tests are unchanged.
+
 use std::time::{Duration, Instant};
 
 use doc_model::{Document, Scope, Source};
@@ -44,6 +48,7 @@ fn check(what: &str, got: Duration, budget: Duration) {
 #[test]
 #[ignore = "perf: run in release with scripts/perf_check.sh"]
 fn nfr_1_keystroke_to_paint_at_20k_words() {
+    let _hotpath = hotpath::HotpathGuardBuilder::new("perf").build();
     let mut ui = Ui::open(&document(20_000, 200));
     ui.with_app(crate::spell::Spelling::init);
     let mid = ui.text().chars().count() / 2;
@@ -62,6 +67,7 @@ fn nfr_1_keystroke_to_paint_at_20k_words() {
 #[test]
 #[ignore = "perf: run in release with scripts/perf_check.sh"]
 fn nfr_1_cycling_at_20k_words() {
+    let _hotpath = hotpath::HotpathGuardBuilder::new("perf").build();
     let mut ui = Ui::open(&document(20_000, 200));
     let g = ui.groups()[1].id;
     ui.hover_group(g);
@@ -79,6 +85,7 @@ fn nfr_1_cycling_at_20k_words() {
 #[test]
 #[ignore = "perf: run in release with scripts/perf_check.sh"]
 fn nfr_1_open_100k_words() {
+    let _hotpath = hotpath::HotpathGuardBuilder::new("perf").build();
     let md = document(100_000, 300);
     // The first open in a process warms up font loading; time the second.
     let _ = Ui::open_timed(&md);
@@ -91,6 +98,7 @@ fn nfr_1_open_100k_words() {
 #[test]
 #[ignore = "perf: run in release with scripts/perf_check.sh"]
 fn nfr_1_keystroke_to_paint_beside_a_long_journal() {
+    let _hotpath = hotpath::HotpathGuardBuilder::new("perf").build();
     let dir = crate::ui_tests::TempDir::new("perf-journal");
     let mut n = 0;
     for year in 2021..=2024 {
@@ -119,6 +127,7 @@ fn nfr_1_keystroke_to_paint_beside_a_long_journal() {
 #[test]
 #[ignore = "perf: run in release with scripts/perf_check.sh"]
 fn nfr_1_flipping_between_chapters() {
+    let _hotpath = hotpath::HotpathGuardBuilder::new("perf").build();
     let dir = crate::ui_tests::TempDir::new("perf-book");
     let chapter = document(8_000, 40);
     for i in 1..=10 {
@@ -138,6 +147,7 @@ fn nfr_1_flipping_between_chapters() {
 #[test]
 #[ignore = "perf: run in release with scripts/perf_check.sh"]
 fn nfr_1_keystroke_to_paint_beside_a_book() {
+    let _hotpath = hotpath::HotpathGuardBuilder::new("perf").build();
     let dir = crate::ui_tests::TempDir::new("perf-beside");
     dir.file("01-chapter.md", &document(20_000, 200));
     for i in 2..=30 {
@@ -163,6 +173,7 @@ fn nfr_1_keystroke_to_paint_beside_a_book() {
 #[test]
 #[ignore = "perf: run in release with scripts/perf_check.sh"]
 fn nfr_1_mode_fade_frames_at_20k_words() {
+    let _hotpath = hotpath::HotpathGuardBuilder::new("perf").build();
     let mut ui = Ui::open(&document(20_000, 200));
     ui.set_prefs(|p| {
         p.editing_theme = Some("manuscript".into());

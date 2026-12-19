@@ -1,7 +1,7 @@
 //! The UI's languages. The English text is the key; catalogs are `locales/<code>.json`.
 //! Keys must be string literals: `tests/catalogs.rs` reads them from the source.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::fmt::Display;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
@@ -115,13 +115,13 @@ pub enum Entry {
     Forms(Vec<String>),
 }
 
-pub type Catalog = HashMap<String, Entry>;
+pub type Catalog = FxHashMap<String, Entry>;
 
 /// Keys starting with `//` are comments.
 pub fn parse(src: &str) -> Result<Catalog, String> {
     let v: serde_json::Value = serde_json::from_str(src).map_err(|e| e.to_string())?;
     let obj = v.as_object().ok_or("a catalog is a JSON object")?;
-    let mut out = Catalog::new();
+    let mut out = Catalog::default();
     for (k, v) in obj {
         if k.starts_with("//") {
             continue;

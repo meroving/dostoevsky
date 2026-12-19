@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
 use doc_model::Scope;
@@ -1621,7 +1621,7 @@ impl PageSample {
     /// The first heading (when the text opens with one) and the first paragraph.
     fn of(text: &str) -> Option<PageSample> {
         let lines: Vec<&str> = text.lines().take(8).collect();
-        let styled = crate::markdown::style_lines_cached(lines.iter().copied(), &mut HashMap::new());
+        let styled = crate::markdown::style_lines_cached(lines.iter().copied(), &mut FxHashMap::default());
         let kind = |i: usize| styled.get(i).map_or(BlockKind::Paragraph, |s| s.kind);
         let shown = |i: usize| show_line(lines[i], styled.get(i));
         let first = (0..lines.len()).find(|&i| !lines[i].trim().is_empty());

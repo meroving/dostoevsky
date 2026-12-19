@@ -413,7 +413,7 @@ pub(crate) struct Row {
 }
 
 /// Chapters that aren't open, by file: (modified time when read, rows).
-pub(crate) type DiskComments = std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, (Option<std::time::SystemTime>, Vec<Row>)>>;
+pub(crate) type DiskComments = std::cell::RefCell<rustc_hash::FxHashMap<std::path::PathBuf, (Option<std::time::SystemTime>, Vec<Row>)>>;
 
 pub(crate) struct Section {
     pub title: Option<String>,

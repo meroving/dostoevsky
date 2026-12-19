@@ -186,9 +186,9 @@ fn item_of(c: &CutInfo, text: &[char], plain: &str, look: Look, label: Option<&s
     }
 }
 
-fn batched(items: Vec<Item>, unfolded: &std::collections::HashSet<String>) -> Vec<Item> {
+fn batched(items: Vec<Item>, unfolded: &rustc_hash::FxHashSet<String>) -> Vec<Item> {
     let mut out: Vec<Item> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = rustc_hash::FxHashSet::default();
     for it in &items {
         let Some((id, name)) = it.batch.clone() else {
             out.push(it.clone());
@@ -274,7 +274,7 @@ impl Workspace {
         out.push(page);
         let drawer = p.drawer.model.read(cx);
         let root = p.tree.root.clone();
-        let mut named = std::collections::HashSet::new();
+        let mut named = rustc_hash::FxHashSet::default();
         for e in p.tree.all() {
             if Some(&e.path) == here.as_ref() {
                 named.insert(crate::drawer::relative(&root, &e.path));

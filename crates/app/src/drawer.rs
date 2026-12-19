@@ -19,7 +19,7 @@ pub struct SharedDrawer {
     journaled: u64,
     pub changed_at: Instant,
     /// Link id → the file holding the page half of that linked undo step.
-    pub links: std::collections::HashMap<u64, PathBuf>,
+    pub links: rustc_hash::FxHashMap<u64, PathBuf>,
     /// The chapters' cuts as the cuts file holds them: a chapter that loads takes its own; one
     /// that is written gives them back first.
     pub external: Vec<doc_format::ExternalCut>,
@@ -290,7 +290,7 @@ impl Workspace {
     /// All renames at once: a reorder renames a file to a name another file is leaving.
     pub(crate) fn drawer_follows_renames(&mut self, renames: &[project::Rename], cx: &mut Context<Self>) {
         let Some(root) = self.project_root().map(Path::to_path_buf) else { return };
-        let map: std::collections::HashMap<String, String> =
+        let map: rustc_hash::FxHashMap<String, String> =
             renames.iter().filter_map(|r| Some((relative(&root, &r.from)?, relative(&root, &r.to)?))).collect();
         if map.is_empty() {
             return;

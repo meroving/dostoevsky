@@ -3,10 +3,12 @@
 // window; one from a terminal writes its lines there (platform::attach_console, dsky-fbso.21).
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
-use mimalloc::MiMalloc;
-
+// A pass-through around mimalloc in normal builds; with hotpath-alloc it also counts
+// allocations for the profile report. Declared once at the crate root, so the app and its
+// test target share it.
 #[global_allocator]
-static GLOBAL: MiMalloc = MiMalloc;
+static GLOBAL: hotpath::CountingAllocator<mimalloc::MiMalloc> =
+    hotpath::CountingAllocator::with(mimalloc::MiMalloc);
 
 mod about;
 mod access;
@@ -549,7 +551,7 @@ fn in_active_workspace(cx: &mut App, f: impl FnOnce(&mut Workspace, &mut Window,
 
 thread_local! {
     /// The actions the app runs wherever the keys are (`register_actions`).
-    static APP_ACTIONS: std::cell::RefCell<std::collections::HashSet<std::any::TypeId>> = Default::default();
+    static APP_ACTIONS: std::cell::RefCell<rustc_hash::FxHashSet<std::any::TypeId>> = Default::default();
 }
 
 /// An action the app runs with or without a window, which no menu greys out.
@@ -696,6 +698,8 @@ fn quit(cx: &mut App) -> bool {
 }
 
 fn main() {
+    // With hotpath on, prints the profile report when main returns; without it, does nothing.
+    let _hotpath = hotpath::HotpathGuardBuilder::new("app").build();
     // `dostoevsky --version`: what a staged AppImage is asked before it replaces the running one
     // (crates/update linux.rs), answered before anything else starts.
     if std::env::args_os().skip(1).eq(["--version"]) {

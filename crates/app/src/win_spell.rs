@@ -7,7 +7,7 @@
 //! COM objects belong to the thread that made them: the speller is made and used on the main
 //! thread, which GPUI has already set up for COM.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::ops::Range;
 
 use windows::Win32::Globalization::{CORRECTIVE_ACTION_GET_SUGGESTIONS, CORRECTIVE_ACTION_REPLACE, ISpellChecker, ISpellChecker2, ISpellCheckerFactory, SpellCheckerFactory};
@@ -102,7 +102,7 @@ impl Speller for WinSpeller {
     fn guesses(&self, word: &str) -> Vec<String> {
         // Each language's guesses; the ones written in the word's letters win (a Russian word's
         // guesses come from the Russian checker), else the first language's.
-        let letters: HashSet<char> = word.to_lowercase().chars().filter(|c| c.is_alphabetic()).collect();
+        let letters: FxHashSet<char> = word.to_lowercase().chars().filter(|c| c.is_alphabetic()).collect();
         let wide = HSTRING::from(word);
         let mut best: (usize, Vec<String>) = (0, Vec::new());
         for (_, checker) in &self.checkers {

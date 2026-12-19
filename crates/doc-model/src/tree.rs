@@ -1,7 +1,7 @@
 //! Offsets are display chars relative to the container: a group counts as its active
 //! variant's length, a shown cut as its text's, a cut that isn't shown as nothing.
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -439,7 +439,7 @@ pub(crate) fn drop_comments(nodes: Vec<Node>) -> Vec<Node> {
 /// whole: a comment starting right at its start, or ending right at its end, whose other marker
 /// is inside it or right at its other edge.
 pub(crate) fn grab_edges(before: &mut Vec<Node>, inside: &mut Vec<Node>, after: &mut Vec<Node>) {
-    let ids = |nodes: &[Node], start: bool| -> HashSet<CommentId> {
+    let ids = |nodes: &[Node], start: bool| -> FxHashSet<CommentId> {
         nodes.iter().filter_map(Node::marker).filter(|m| m.1 == start).map(|m| m.0).collect()
     };
     let head_len = after.iter().take_while(|n| n.len() == 0 && !matches!(n, Node::Group(_))).count();
@@ -482,10 +482,10 @@ type RunKey = (
 );
 
 fn run_keys(nodes: &[Node]) -> Vec<Option<RunKey>> {
-    let mut start_at: HashMap<CommentId, usize> = HashMap::new();
-    let mut end_at: HashMap<CommentId, usize> = HashMap::new();
-    let mut what: HashMap<CommentId, (String, Option<String>, Option<String>)> = HashMap::new();
-    let mut start_index: HashMap<CommentId, usize> = HashMap::new();
+    let mut start_at: FxHashMap<CommentId, usize> = FxHashMap::default();
+    let mut end_at: FxHashMap<CommentId, usize> = FxHashMap::default();
+    let mut what: FxHashMap<CommentId, (String, Option<String>, Option<String>)> = FxHashMap::default();
+    let mut start_index: FxHashMap<CommentId, usize> = FxHashMap::default();
     let mut o = 0;
     for (i, n) in nodes.iter().enumerate() {
         match n {
@@ -582,8 +582,8 @@ fn shed_edge_cuts(nodes: &mut Vec<Node>) {
 
 /// One level deep, in order.
 pub(crate) fn split_unmatched(nodes: &mut Vec<Node>) -> Vec<Node> {
-    let starts: HashSet<CommentId> = nodes.iter().filter_map(Node::marker).filter(|m| m.1).map(|m| m.0).collect();
-    let ends: HashSet<CommentId> = nodes.iter().filter_map(Node::marker).filter(|m| !m.1).map(|m| m.0).collect();
+    let starts: FxHashSet<CommentId> = nodes.iter().filter_map(Node::marker).filter(|m| m.1).map(|m| m.0).collect();
+    let ends: FxHashSet<CommentId> = nodes.iter().filter_map(Node::marker).filter(|m| !m.1).map(|m| m.0).collect();
     let mut out = Vec::new();
     let mut keep = Vec::with_capacity(nodes.len());
     for n in nodes.drain(..) {
@@ -1082,7 +1082,7 @@ impl Container {
             return true;
         }
         let mut open: Vec<(CommentId, bool)> = Vec::new();
-        let mut seen: HashSet<CommentId> = HashSet::new();
+        let mut seen: FxHashSet<CommentId> = FxHashSet::default();
         if !edges_settled(&self.nodes) || !runs_sorted(&self.nodes) {
             return false;
         }
@@ -1154,8 +1154,8 @@ impl Container {
         }
         shed_edge_cuts(&mut out);
         let mut drop = vec![false; out.len()];
-        let mut start_at: HashMap<CommentId, usize> = HashMap::new();
-        let mut end_at: HashMap<CommentId, usize> = HashMap::new();
+        let mut start_at: FxHashMap<CommentId, usize> = FxHashMap::default();
+        let mut end_at: FxHashMap<CommentId, usize> = FxHashMap::default();
         for (i, n) in out.iter().enumerate() {
             if let Some((id, start)) = n.marker() {
                 let at = if start { &mut start_at } else { &mut end_at };
@@ -1741,7 +1741,7 @@ impl Container {
     pub(crate) fn check(
         &self,
         path: &str,
-        ids: &mut HashSet<u64>,
+        ids: &mut FxHashSet<u64>,
         allow_empty: bool,
         cuts_allowed: bool,
     ) -> Result<(), String> {
@@ -1823,7 +1823,7 @@ impl Container {
 
 /// Fresh group, variant and cut ids: pasting must never duplicate ids.
 pub(crate) fn reid(nodes: &[Node], next: &mut u64) -> Vec<Node> {
-    let mut comments: HashMap<CommentId, CommentId> = HashMap::new();
+    let mut comments: FxHashMap<CommentId, CommentId> = FxHashMap::default();
     let mut fresh = |id: CommentId, next: &mut u64| {
         *comments.entry(id).or_insert_with(|| {
             *next += 1;

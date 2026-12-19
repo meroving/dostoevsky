@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Range;
 
 use doc_model::snapshot::{kept_text, DocTree, TreeComment, TreeCut, TreeGroup, TreeNode, TreeNote, TreeVariant};
@@ -114,9 +114,9 @@ fn parse_inner(file: &str, extra: &[ExternalCut], plant: Option<&str>, split: bo
         notes: notes.iter().map(|n| n.chars().collect()).collect(),
         alts: Vec::new(),
         ghosts: Vec::new(),
-        child_alts: HashMap::new(),
-        child_ghosts: HashMap::new(),
-        handled: HashSet::new(),
+        child_alts: FxHashMap::default(),
+        child_ghosts: FxHashMap::default(),
+        handled: FxHashSet::default(),
         kept,
         warnings,
         layer: DEFAULT_LAYER,
@@ -154,8 +154,8 @@ fn parse_inner(file: &str, extra: &[ExternalCut], plant: Option<&str>, split: bo
 fn split_external(notes: Vec<String>, lines: Vec<String>) -> (Vec<String>, Vec<String>, Vec<ExternalCut>) {
     let parsed: Vec<Option<Value>> = lines.iter().map(|l| serde_json::from_str::<Value>(l).ok().filter(|v| v.is_object())).collect();
     let kind = |v: &Value| v.get("kind").and_then(Value::as_str).unwrap_or_default().to_string();
-    let mut owner: HashMap<usize, String> = HashMap::new();
-    let mut stash_of: HashMap<usize, usize> = HashMap::new();
+    let mut owner: FxHashMap<usize, String> = FxHashMap::default();
+    let mut stash_of: FxHashMap<usize, usize> = FxHashMap::default();
     for (li, v) in parsed.iter().enumerate() {
         let Some(v) = v else { continue };
         if kind(v) != "stash" {
@@ -179,8 +179,8 @@ fn split_external(notes: Vec<String>, lines: Vec<String>) -> (Vec<String>, Vec<S
     if owner.is_empty() {
         return (notes, lines, Vec::new());
     }
-    let mut belongs: HashMap<usize, usize> = HashMap::new();
-    let mut group_note: HashMap<String, usize> = HashMap::new();
+    let mut belongs: FxHashMap<usize, usize> = FxHashMap::default();
+    let mut group_note: FxHashMap<String, usize> = FxHashMap::default();
     for (li, v) in parsed.iter().enumerate() {
         let Some(v) = v else { continue };
         if kind(v) == "alt" || kind(v) == "comment" {
@@ -214,7 +214,7 @@ fn split_external(notes: Vec<String>, lines: Vec<String>) -> (Vec<String>, Vec<S
         }
     }
     let mut external: Vec<ExternalCut> = Vec::new();
-    let mut ext_of: HashMap<usize, usize> = HashMap::new();
+    let mut ext_of: FxHashMap<usize, usize> = FxHashMap::default();
     for (i, file) in owner.iter().collect::<std::collections::BTreeMap<_, _>>() {
         ext_of.insert(*i, external.len());
         let mut stash = parsed[stash_of[i]].clone().expect("stash");
@@ -229,7 +229,7 @@ fn split_external(notes: Vec<String>, lines: Vec<String>) -> (Vec<String>, Vec<S
         external[ext_of[&n]].records.push(r);
     }
     let kept_notes: Vec<usize> = (0..notes.len()).filter(|i| !owner.contains_key(i)).collect();
-    let new_index: HashMap<usize, usize> = kept_notes.iter().enumerate().map(|(k, &i)| (i, k)).collect();
+    let new_index: FxHashMap<usize, usize> = kept_notes.iter().enumerate().map(|(k, &i)| (i, k)).collect();
     let mut out_lines = Vec::new();
     for (li, l) in lines.into_iter().enumerate() {
         if belongs.contains_key(&li) || stash_of.values().any(|&s| s == li) {
@@ -347,9 +347,9 @@ struct Reader {
     notes: Vec<Vec<char>>,
     alts: Vec<Alt>,
     ghosts: Vec<Ghost>,
-    child_alts: HashMap<String, Vec<usize>>,
-    child_ghosts: HashMap<String, Vec<usize>>,
-    handled: HashSet<usize>,
+    child_alts: FxHashMap<String, Vec<usize>>,
+    child_ghosts: FxHashMap<String, Vec<usize>>,
+    handled: FxHashSet<usize>,
     kept: Preserved,
     warnings: Vec<String>,
     layer: bool,
@@ -591,8 +591,8 @@ impl Reader {
     fn assign_ids(&mut self) {
         let decoded: Vec<Option<GroupId>> = self.alts.iter().map(|a| ids::decode(&a.id)).collect();
         let mut next = decoded.iter().flatten().map(|g| g.0).max().unwrap_or(0);
-        let mut seen = HashSet::new();
-        let mut names = HashSet::new();
+        let mut seen = FxHashSet::default();
+        let mut names = FxHashSet::default();
         for (a, d) in self.alts.iter_mut().zip(decoded) {
             match d {
                 Some(g) if seen.insert(g) => a.gid = g,
@@ -890,7 +890,7 @@ impl Reader {
 
     fn resolve_stashes(&mut self, notes: &[String]) -> Vec<NoteMeta> {
         let mut metas = vec![NoteMeta::default(); notes.len()];
-        let mut taken = HashSet::new();
+        let mut taken = FxHashSet::default();
         for StashRecord {
             note: idx,
             quote,

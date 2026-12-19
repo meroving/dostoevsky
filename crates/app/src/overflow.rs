@@ -42,9 +42,9 @@ pub struct Drawer {
     /// Clicked once: ⌘↩ uses it; double-click edits it.
     pub selected: Option<CutRef>,
     /// Other files' groups in the whole book that show all their cuts.
-    pub unfolded: std::collections::HashSet<std::path::PathBuf>,
+    pub unfolded: rustc_hash::FxHashSet<std::path::PathBuf>,
     /// Batches (a Trim's) that show their cuts under their entry.
-    pub unfolded_batches: std::collections::HashSet<String>,
+    pub unfolded_batches: rustc_hash::FxHashSet<String>,
     /// Has the keyboard when a cut that can't be edited here is selected.
     pub focus: FocusHandle,
 }

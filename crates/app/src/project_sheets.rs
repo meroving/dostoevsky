@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -339,7 +339,7 @@ fn notes_choices(folders: &[String], current: Option<&str>) -> Vec<String> {
 
 /// Targets for moving `paths` into `dir`, none landing on another.
 fn into_notes(tree: &project::Tree, paths: &[PathBuf], dir: &Path) -> Vec<Rename> {
-    let mut taken: HashSet<PathBuf> = HashSet::new();
+    let mut taken: FxHashSet<PathBuf> = FxHashSet::default();
     let mut out = Vec::new();
     for p in paths {
         let mut r = project::plan_to_notes(tree, p, dir);

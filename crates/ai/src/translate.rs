@@ -348,7 +348,7 @@ mod tests {
         assert!(Language::by_code("zh-Hans").unwrap().matches("chinese"));
         assert!(Language::by_code("id").unwrap().matches("indo"));
         assert_eq!(Language::by_code("pt-BR").unwrap().code, "pt");
-        assert_eq!(LANGUAGES.iter().map(|l| l.code).collect::<std::collections::HashSet<_>>().len(), LANGUAGES.len());
+        assert_eq!(LANGUAGES.iter().map(|l| l.code).collect::<rustc_hash::FxHashSet<_>>().len(), LANGUAGES.len());
     }
 
     #[test]

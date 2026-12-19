@@ -3,7 +3,7 @@
 //! from Snowball stemmers. Enough for passive marks and echoes, not a grammar: an open-class word
 //! is a noun unless its ending says verb or adverb.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -129,12 +129,12 @@ fn clitics(chars: &[char], r: Range<usize>, lang: Lang, out: &mut Vec<Range<usiz
     out.push(r);
 }
 
-type Table = HashMap<&'static str, (Class, Option<&'static str>)>;
+type Table = FxHashMap<&'static str, (Class, Option<&'static str>)>;
 
 fn table(lang: Lang) -> &'static Table {
     static TABLES: [OnceLock<Table>; 7] = [const { OnceLock::new() }; 7];
     TABLES[lang as usize].get_or_init(|| {
-        let mut t = Table::new();
+        let mut t = Table::default();
         for &(class, lemma, words) in closed(lang) {
             for w in words.split_whitespace() {
                 t.entry(w).or_insert((class, lemma));
@@ -373,7 +373,7 @@ fn de_participle(w: &str, n: usize) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use rustc_hash::FxHashSet;
 
     use super::*;
     use crate::{echoes, is_passive};
@@ -450,13 +450,13 @@ mod tests {
     #[test]
     fn echoes_by_base_word() {
         let text = "Most of the friction in writing comes from choosing too early. You pick a word, the sentence moves on, and the other candidates quietly disappear. A week later you can’t remember those words, only that one of them was better.";
-        let e = echoes(&tag(text, Lang::En), Lang::En, &HashSet::new());
+        let e = echoes(&tag(text, Lang::En), Lang::En, &FxHashSet::default());
         assert_eq!(e.iter().map(|e| (e.word.as_str(), e.between)).collect::<Vec<_>>(), [("words", 18)], "counted as the Mac counts");
-        let e = echoes(&tag("You keep them close, and keeping them is work.", Lang::En), Lang::En, &HashSet::new());
+        let e = echoes(&tag("You keep them close, and keeping them is work.", Lang::En), Lang::En, &FxHashSet::default());
         assert_eq!(e.iter().map(|e| e.word.as_str()).collect::<Vec<_>>(), ["keeping"]);
-        let e = echoes(&tag("Мы вернулись домой поздно. Дома было тихо, и в доме пахло хлебом.", Lang::Ru), Lang::Ru, &HashSet::new());
+        let e = echoes(&tag("Мы вернулись домой поздно. Дома было тихо, и в доме пахло хлебом.", Lang::Ru), Lang::Ru, &FxHashSet::default());
         assert_eq!(e.iter().map(|e| e.word.as_str()).collect::<Vec<_>>(), ["доме"], "Дома is capitalised, as a name would be");
-        let e = echoes(&tag("Il est là, et il sera là pour elle et pour nous, avec nous.", Lang::Fr), Lang::Fr, &HashSet::new());
+        let e = echoes(&tag("Il est là, et il sera là pour elle et pour nous, avec nous.", Lang::Fr), Lang::Fr, &FxHashSet::default());
         assert!(e.is_empty(), "function words and common adverbs: {e:?}");
     }
 }
