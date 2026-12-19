@@ -458,10 +458,12 @@ mod tests {
 
     #[test]
     fn a_local_server_that_isnt_running() {
-        // Bind and drop to get a port nobody listens on.
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let base = format!("http://127.0.0.1:{port}/v1");
-        assert!(!local_running(&base));
+        // Bind and drop to get a port nobody listens on. The other tests' servers run alongside
+        // and may be handed that port at once, so a few tries.
+        let base = (0..5)
+            .map(|_| format!("http://127.0.0.1:{}/v1", TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()))
+            .find(|base| !local_running(base))
+            .expect("no free port that isn't running in five tries");
         let ep = Endpoint { kind: ServiceKind::Ollama, base, key: None };
         assert_eq!(list_models(&ep), Err(AiError::LocalNotRunning));
     }
