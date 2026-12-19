@@ -24,8 +24,6 @@ gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre
 unicode-segmentation = "1"
 # Where a row may end in scripts GPUI's wrapper doesn't know (wrap.rs): UAX #14, as the pdf crate breaks.
 unicode-linebreak = "0.1"
-# Hyphenation off the Mac: TeX's patterns for the languages the app reads (hyphen.rs).
-hypher = { version = "0.1", default-features = false, features = ["alloc", "english", "russian", "german", "french", "spanish", "italian", "portuguese", "ukrainian", "belarusian", "bulgarian", "serbian", "polish", "czech", "slovak", "slovenian", "croatian", "hungarian", "lithuanian", "estonian", "dutch", "danish", "norwegian", "swedish", "finnish", "catalan", "greek", "turkish"] }
 # Spelling off the Mac: Hunspell dictionaries (pure Rust), read in the encoding they name.
 spellbook = "0.4"
 encoding_rs = "0.8"
@@ -68,6 +66,8 @@ gpui_platform_linux = { version = "=0.3.0", default-features = false }
 
 # Dates off the Mac: CLDR's patterns and names in each language (dates.rs; dsky-fbso.15).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
+# Hyphenation off the Mac: TeX's patterns for the languages the app reads (hyphen.rs).
+hypher = { version = "0.1", default-features = false, features = ["alloc", "english", "russian", "german", "french", "spanish", "italian", "portuguese", "ukrainian", "belarusian", "bulgarian", "serbian", "polish", "czech", "slovak", "slovenian", "croatian", "hungarian", "lithuanian", "estonian", "dutch", "danish", "norwegian", "swedish", "finnish", "catalan", "greek", "turkish"] }
 icu_datetime = "2.4"
 icu_calendar = "2.4"
 icu_locale_core = "2.4"
@@ -119,6 +119,8 @@ rustc-hash = "2.1"
 # headless UI tests shape text exactly like the app (src/ui_tests).
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple = "=0.3.0"
+# The Mac's tests hold its hyphenation against TeX's patterns (hyphen.rs).
+hypher = { version = "0.1", default-features = false, features = ["alloc", "english", "russian", "german", "french", "spanish", "italian", "portuguese", "ukrainian", "belarusian", "bulgarian", "serbian", "polish", "czech", "slovak", "slovenian", "croatian", "hungarian", "lithuanian", "estonian", "dutch", "danish", "norwegian", "swedish", "finnish", "catalan", "greek", "turkish"] }
 # The Mac's tests hold ICU4X's dates (the other systems') against NSDateFormatter's.
 icu_datetime = "2.4"
 icu_calendar = "2.4"

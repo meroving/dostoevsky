@@ -117,6 +117,10 @@ pub fn write_rich(markdown: &str, html: &str, cx: &mut App) {
     }
 }
 
+// Test builds off the Mac copy no rich text, but they link the app's dependencies.
+#[cfg(all(not(target_os = "macos"), test))]
+use arboard as _;
+
 /// Off the Mac GPUI writes plain text only: arboard puts the HTML beside the Markdown, as
 /// Windows' HTML Format (what Word and WordPad paste formatted) or X11's text/html, and the
 /// Markdown as the text. One clipboard for the app's life: on X11 the app serves what it copied
