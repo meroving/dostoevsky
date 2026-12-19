@@ -289,7 +289,13 @@ fn line_focus_wraps_as_the_page_does() {
     let whole = ends(&ui);
     let rows_whole = rows_of(&ui, 0..text.chars().count());
     ui.set_prefs(|p| p.zen_focus = ZenFocus::Line);
-    assert_eq!(ends(&ui), whole);
+    // Same rows, same hyphens; a width may differ in the fourth decimal, as the pieces' glyph
+    // advances add up in another order.
+    let pieces = ends(&ui);
+    assert_eq!(pieces.iter().map(|e| e.1).collect::<Vec<_>>(), whole.iter().map(|e| e.1).collect::<Vec<_>>());
+    for (i, (a, b)) in pieces.iter().zip(&whole).enumerate() {
+        assert!((a.0 - b.0).abs() < gpui_kit::px(0.01), "row {i}: {pieces:?} vs {whole:?}");
+    }
     let rows = rows_of(&ui, 0..text.chars().count());
     assert_eq!(rows, rows_whole);
     // Every row is lit evenly: the caret's at full ink, the others a step per row.
