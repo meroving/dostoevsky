@@ -668,7 +668,7 @@ fn follow(marks: &mut Option<Marks>, made: &mut Option<Made>, trim: &mut Option<
 
 enum Reply {
     Pass(Pass, Result<String, AiError>),
-    Translate(Vec<Result<String, AiError>>),
+    Translate(Vec<Result<ai::translate::Translated, AiError>>),
     Trim(Result<String, AiError>),
     Alts(Vec<Result<String, AiError>>),
 }
@@ -983,14 +983,15 @@ impl Workspace {
             (!s.is_empty()).then_some(s)
         };
         let parts = ai::translate::parts(&units, ai::translate::PART_WORDS);
-        let reqs: Vec<ai::ChatRequest> = parts
+        // Each part with the paragraph ahead of it.
+        let asks: Vec<(Option<String>, Vec<ai::translate::Unit>)> = parts
             .iter()
             .map(|p| {
                 let before = if p.start > 0 { Some(units[p.start - 1].text.clone()) } else { ahead(units[0].range.start) };
-                ai::translate::request(&m.model, to, title.as_deref(), before.as_deref(), &units[p.clone()])
+                (before, units[p.clone()].to_vec())
             })
             .collect();
-        let sizes: Vec<usize> = parts.iter().map(|p| p.len()).collect();
+        let model = m.model.clone();
         let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = done.clone();
         let total = units.len();
@@ -999,16 +1000,16 @@ impl Workspace {
             crate::assist::model_label(&m, cx),
             cx,
             move |cancel| {
-                let mut out: Vec<Result<String, AiError>> = Vec::new();
-                for batch in reqs.iter().zip(&sizes).collect::<Vec<_>>().chunks(TRANSLATE_AT_ONCE) {
-                    let replies: Vec<Result<String, AiError>> = std::thread::scope(|s| {
+                let mut out: Vec<Result<ai::translate::Translated, AiError>> = Vec::new();
+                for batch in asks.chunks(TRANSLATE_AT_ONCE) {
+                    let replies: Vec<Result<ai::translate::Translated, AiError>> = std::thread::scope(|s| {
                         let hs: Vec<_> = batch
                             .iter()
-                            .map(|(r, n)| {
-                                let (counter, ep) = (&counter, &ep);
+                            .map(|(before, units)| {
+                                let (counter, ep, model, title) = (&counter, &ep, &model, &title);
                                 s.spawn(move || {
-                                    let reply = ai::client::chat(ep, r, cancel);
-                                    counter.fetch_add(**n, Ordering::Relaxed);
+                                    let reply = ai::translate::part(model, to, title.as_deref(), before.as_deref(), units, |r| ai::client::chat(ep, r, cancel));
+                                    counter.fetch_add(units.len(), Ordering::Relaxed);
                                     reply
                                 })
                             })
@@ -1032,14 +1033,22 @@ impl Workspace {
         }
     }
 
-    fn apply_translations(&mut self, to: &'static Language, then: &[char], units: Vec<ai::translate::Unit>, parts: Vec<Range<usize>>, replies: Vec<Result<String, AiError>>, cx: &mut Context<Self>) {
+    fn apply_translations(
+        &mut self,
+        to: &'static Language,
+        then: &[char],
+        units: Vec<ai::translate::Unit>,
+        parts: Vec<Range<usize>>,
+        replies: Vec<Result<ai::translate::Translated, AiError>>,
+        cx: &mut Context<Self>,
+    ) {
         let kind = self.lab_kind(cx);
         let now = self.lab_text_now(cx);
         let mut failed: Option<AiError> = None;
         let mut same = 0;
         let mut found: Vec<(usize, String)> = Vec::new();
         for (part, reply) in parts.iter().zip(replies) {
-            match reply.and_then(|r| ai::translate::parse(&r, &units[part.clone()])) {
+            match reply {
                 Ok(t) => {
                     same += t.same;
                     found.extend(t.done.into_iter().map(|(i, text)| (part.start + i, text)));

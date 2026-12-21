@@ -1584,6 +1584,30 @@ fn translate_offers_each_paragraph_with_the_translation_showing() {
     assert_eq!(ui.groups().len(), 2, "one ⌘Z");
 }
 
+/// A model that stops after the first paragraphs is asked again for the rest.
+#[test]
+fn translate_asks_again_for_the_paragraphs_a_reply_left_out() {
+    let first = json_reply(serde_json::json!({"paragraphs": [{"n": 1, "text": "Guardar las palabras"}]}));
+    let rest = json_reply(serde_json::json!({"paragraphs": [
+        {"n": 1, "text": "Gran parte de la fricción al escribir viene de elegir demasiado pronto. Eliges la palabra y las demás candidatas desaparecen en silencio."},
+        {"n": 2, "text": "Es, en cierto modo, una calle de sentido único."}
+    ]}));
+    let f = fake(vec![first, rest]);
+    let mut ui = Ui::open(DOC);
+    use_fake(&mut ui, &f.base);
+    open_review(&mut ui);
+    ui.click_id("lab-translate-row");
+    ui.click_id(("lab-lang", 0usize));
+    ui.keys("enter");
+    assert!(ui.wait_for(5., |ui| !lab_running(ui)));
+    let reqs = f.requests.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 2, "one more ask, for the two left out");
+    assert!(reqs[1].contains("[1] Most of the friction") && reqs[1].contains("[2] It is, in a way") && !reqs[1].contains("[3]"), "{}", reqs[1]);
+    assert!(reqs[1].contains("Guardar las palabras"), "the translation so far, for its words");
+    assert_eq!(ui.groups().len(), 3, "every paragraph translated: {}", ui.text());
+    assert!(ui.text().ends_with("Es, en cierto modo, una calle de sentido único.\n"), "{}", ui.text());
+}
+
 /// dsky-vvw.15: ⋯ lists every language; the one picked becomes the first chip, lit.
 #[test]
 fn translate_picks_any_language_from_the_list() {

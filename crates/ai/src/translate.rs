@@ -1,6 +1,7 @@
 //! Translate (a Review pass): each paragraph in scope into another language, offered as an
 //! alternative of that paragraph. The text goes as numbered paragraphs, a long one in parts of
 //! whole paragraphs; the reply is `{n, text}` per paragraph, checked against the numbers sent.
+//! A reply that leaves paragraphs out is followed by an ask for just those.
 
 use std::ops::Range;
 
@@ -227,6 +228,11 @@ fn schema() -> Value {
 
 /// One part: `units` numbered from 1, with `before` (the paragraph ahead of the part) for context.
 pub fn request(model: &str, to: &Language, title: Option<&str>, before: Option<&str>, units: &[Unit]) -> ChatRequest {
+    ask(model, to, title, before, &[], units)
+}
+
+/// `so_far`: the part's paragraphs already translated, so the rest reads like them.
+fn ask(model: &str, to: &Language, title: Option<&str>, before: Option<&str>, so_far: &[&str], units: &[Unit]) -> ChatRequest {
     let lang = to.english;
     let system = format!(
         "You are a literary translator. Translate a writer's draft into {lang}. The draft comes as numbered paragraphs, [n] before each. \
@@ -244,6 +250,9 @@ pub fn request(model: &str, to: &Language, title: Option<&str>, before: Option<&
     if let Some(b) = before.filter(|b| !b.trim().is_empty()) {
         user.push_str(&format!("Just before (for context, don't translate it): {}\n\n", b.trim()));
     }
+    if !so_far.is_empty() {
+        user.push_str(&format!("Around these, already translated (keep their words for the same things; don't send them back):\n{}\n\n", so_far.join("\n")));
+    }
     for (i, u) in units.iter().enumerate() {
         user.push_str(&format!("[{}] {}\n\n", i + 1, u.text.trim()));
     }
@@ -260,6 +269,8 @@ pub struct Translated {
     pub done: Vec<(usize, String)>,
     /// Units that came back as they were: already in the language.
     pub same: usize,
+    /// Indices of the units the reply left out (or sent back empty).
+    pub missing: Vec<usize>,
 }
 
 /// Numbers out of range, repeats and empty texts are dropped.
@@ -268,6 +279,7 @@ pub fn parse(reply: &str, units: &[Unit]) -> Result<Translated, AiError> {
     let items = v["paragraphs"].as_array().ok_or_else(|| AiError::BadReply("no paragraphs".into()))?;
     let mut out = Translated::default();
     let mut seen = vec![false; units.len()];
+    let mut back = vec![false; units.len()];
     for it in items {
         let n = it["n"].as_i64().or_else(|| it["n"].as_str().and_then(|s| s.trim_matches(|c| c == '[' || c == ']').parse().ok())).unwrap_or(0);
         let Some(i) = usize::try_from(n).ok().and_then(|n| n.checked_sub(1)).filter(|&i| i < units.len()) else { continue };
@@ -279,6 +291,7 @@ pub fn parse(reply: &str, units: &[Unit]) -> Result<Translated, AiError> {
         if text.is_empty() {
             continue;
         }
+        back[i] = true;
         if loose(text) == loose(&units[i].text) {
             out.same += 1;
             continue;
@@ -288,6 +301,42 @@ pub fn parse(reply: &str, units: &[Unit]) -> Result<Translated, AiError> {
         out.done.push((i, text));
     }
     out.done.sort_by_key(|(i, _)| *i);
+    out.missing = (0..units.len()).filter(|&i| !back[i]).collect();
+    Ok(out)
+}
+
+/// Asks after a reply that left paragraphs out: models sometimes stop early (Gemini, after two of
+/// seventeen), and asking again for the rest gets them.
+pub const ASK_AGAIN: usize = 2;
+
+/// One part translated: the ask, then up to `ASK_AGAIN` more for what each reply left out, with
+/// the part's translations so far as context. Fails only if the first ask does; a later ask that
+/// fails or brings nothing new leaves the rest missing.
+pub fn part(
+    model: &str,
+    to: &Language,
+    title: Option<&str>,
+    before: Option<&str>,
+    units: &[Unit],
+    mut chat: impl FnMut(&ChatRequest) -> Result<String, AiError>,
+) -> Result<Translated, AiError> {
+    let mut out = chat(&request(model, to, title, before, units)).and_then(|r| parse(&r, units))?;
+    for _ in 0..ASK_AGAIN {
+        if out.missing.is_empty() {
+            break;
+        }
+        let rest: Vec<Unit> = out.missing.iter().map(|&i| units[i].clone()).collect();
+        let so_far: Vec<&str> = out.done.iter().map(|(_, t)| t.as_str()).collect();
+        let Ok(again) = chat(&ask(model, to, title, before, &so_far, &rest)).and_then(|r| parse(&r, &rest)) else { break };
+        if again.done.is_empty() && again.same == 0 {
+            break;
+        }
+        let map = std::mem::take(&mut out.missing);
+        out.same += again.same;
+        out.done.extend(again.done.into_iter().map(|(i, t)| (map[i], t)));
+        out.done.sort_by_key(|(i, _)| *i);
+        out.missing = again.missing.into_iter().map(|i| map[i]).collect();
+    }
     Ok(out)
 }
 
@@ -381,7 +430,59 @@ mod tests {
         let t = parse(reply, &u).unwrap();
         assert_eq!(t.done, [(0, "Hallo zusammen.".to_string()), (2, "Gute Nacht.".to_string())]);
         assert_eq!(t.same, 1);
+        assert_eq!(t.missing, [3], "sent back empty: still to do");
         assert!(matches!(parse("sorry", &u), Err(AiError::BadReply(_))));
+    }
+
+    fn reply(items: &[(usize, &str)]) -> String {
+        json!({"paragraphs": items.iter().map(|(n, t)| json!({"n": n, "text": t})).collect::<Vec<_>>()}).to_string()
+    }
+
+    #[test]
+    fn what_a_reply_leaves_out_is_asked_for_again() {
+        let (_, u) = doc("Один.\n\nДва.\n\nThree.\n\nЧетыре.");
+        let en = Language::by_code("en").unwrap();
+        let mut asked: Vec<String> = Vec::new();
+        let mut replies = vec![reply(&[(1, "One.")]), reply(&[(1, "Two."), (2, "Three.")]), reply(&[(1, "Four.")])].into_iter();
+        let t = part("m", en, None, None, &u, |r| {
+            asked.push(r.user.clone());
+            Ok(replies.next().unwrap())
+        })
+        .unwrap();
+        assert_eq!(t.done, [(0, "One.".to_string()), (1, "Two.".to_string()), (3, "Four.".to_string())]);
+        assert_eq!((t.same, t.missing.clone()), (1, vec![]));
+        assert_eq!(asked.len(), 3);
+        assert!(asked[1].contains("already translated") && asked[1].contains("\nOne.\n"), "{}", asked[1]);
+        assert!(asked[1].contains("[1] Два.\n\n[2] Three.\n\n[3] Четыре.") && !asked[1].contains("Один"), "only the rest, numbered anew: {}", asked[1]);
+        assert!(asked[2].contains("[1] Четыре.") && !asked[2].contains("[2]"), "{}", asked[2]);
+    }
+
+    #[test]
+    fn asking_again_stops_when_it_brings_nothing_or_fails() {
+        let (_, u) = doc("Один.\n\nДва.\n\nТри.");
+        let en = Language::by_code("en").unwrap();
+        let mut n = 0;
+        let t = part("m", en, None, None, &u, |_| {
+            n += 1;
+            Ok(if n == 1 { reply(&[(1, "One.")]) } else { reply(&[]) })
+        })
+        .unwrap();
+        assert_eq!((n, t.done.len(), t.missing.clone()), (2, 1, vec![1, 2]), "nothing new: no third ask");
+        let mut n = 0;
+        let t = part("m", en, None, None, &u, |_| {
+            n += 1;
+            if n == 1 { Ok(reply(&[(2, "Two.")])) } else { Err(AiError::RateLimited) }
+        })
+        .unwrap();
+        assert_eq!((t.done, t.missing), (vec![(1, "Two.".to_string())], vec![0, 2]), "a failed second ask keeps what came");
+        assert_eq!(part("m", en, None, None, &u, |_| Err(AiError::RateLimited)), Err(AiError::RateLimited));
+        let mut n = 0;
+        part("m", en, None, None, &u, |_| {
+            n += 1;
+            Ok(reply(&[(1, "One."), (2, "Два."), (3, "Three.")]))
+        })
+        .unwrap();
+        assert_eq!(n, 1, "all back, one in Russian as it was: no second ask");
     }
 
     #[test]
