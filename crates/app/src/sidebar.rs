@@ -83,6 +83,10 @@ pub fn scope_label(s: Scope) -> &'static str {
 /// Returns the text and the group's byte range in it.
 pub fn snippet(idx: &TextIndex, range: Range<usize>, around: usize, most: usize) -> (String, Range<usize>) {
     let flat = |s: &str| s.replace('\n', " ");
+    // A stale or backwards range draws what it can; one whose version has a blank line in it
+    // ends in a later paragraph, so the text after comes from that one.
+    let start = range.start.min(idx.len());
+    let range = start..range.end.clamp(start, idx.len());
     let block = idx.paragraph_at(range.start);
     let mut out = String::new();
     if around > 0 {
@@ -104,7 +108,8 @@ pub fn snippet(idx: &TextIndex, range: Range<usize>, around: usize, most: usize)
     out.push_str(&group);
     let end = out.len();
     if around > 0 {
-        let to = (range.end + around).min(block.end);
+        let block = idx.paragraph_at(range.end);
+        let to = (range.end + around).min(block.end).max(range.end);
         let mut after = flat(idx.slice(range.end..to));
         if to < block.end {
             after = match after.rfind(' ') {
@@ -1229,8 +1234,24 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{detect_scope, ideas_trigger, next_steer};
+    use super::{detect_scope, ideas_trigger, next_steer, snippet};
+    use std::ops::Range;
+    use crate::text::TextIndex;
     use doc_model::Scope;
+
+    #[test]
+    fn a_snippet_survives_a_range_past_its_paragraph() {
+        // A version with a blank line in it puts the group's end in a later paragraph.
+        let idx = TextIndex::new("Он пришёл домой.\n\nИ лёг спать, не раздеваясь.".to_string());
+        let (text, hl) = snippet(&idx, 3..23, 48, 120);
+        assert_eq!(&text[hl], "пришёл домой.  И лёг");
+        let (text, hl) = snippet(&idx, 3..23, 0, 80);
+        assert_eq!(&text[hl], "пришёл домой.  И лёг");
+        let (text, hl) = snippet(&idx, Range { start: 30, end: 10 }, 48, 120);
+        assert!(text[hl].is_empty(), "a backwards range draws no version and doesn't panic");
+        let (text, hl) = snippet(&idx, 34..400, 48, 120);
+        assert_eq!(&text[hl], "раздеваясь.", "a range past the end stops at it");
+    }
 
     #[test]
     fn question_marks_ask_for_ideas() {
