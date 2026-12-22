@@ -882,8 +882,9 @@ impl Workspace {
             None => {
                 // Not a place with matches: the first after it in reading order.
                 let order = bar.read(cx).order.clone();
-                let at = order.iter().position(|p| *p == here).unwrap_or(0);
-                let after = |p: &Place| order.iter().position(|q| q == p).unwrap_or(0);
+                let index: rustc_hash::FxHashMap<&Place, usize> = order.iter().enumerate().map(|(i, p)| (p, i)).collect();
+                let at = index.get(&here).copied().unwrap_or(0);
+                let after = |p: &Place| index.get(p).copied().unwrap_or(0);
                 if forward {
                     counts.iter().find(|(p, _)| after(p) > at).unwrap_or(&counts[0]).0.clone()
                 } else {
@@ -1013,6 +1014,9 @@ impl Workspace {
         let (q, o) = (bar.read(cx).query_text(cx), bar.read(cx).opts);
         if q.is_empty() && !o.open_tasks {
             bar.update(cx, |b, cx| {
+                // A search still running is stale now: it neither finishes nor lands.
+                b.run += 1;
+                b.newest.store(b.run, std::sync::atomic::Ordering::Relaxed);
                 b.files.clear();
                 b.order.clear();
                 b.searching = false;
@@ -1053,12 +1057,13 @@ impl Workspace {
             }
         }
         let order: Vec<Place> = jobs.iter().map(|j| j.place.clone()).collect();
-        let run = bar.update(cx, |b, _| {
+        let (run, newest) = bar.update(cx, |b, _| {
             b.run += 1;
+            b.newest.store(b.run, std::sync::atomic::Ordering::Relaxed);
             b.searching = true;
-            b.run
+            (b.run, b.newest.clone())
         });
-        let work = cx.background_spawn(async move { find::search_jobs(jobs, &q, &o) });
+        let work = cx.background_spawn(async move { find::search_jobs(jobs, &q, &o, &|| newest.load(std::sync::atomic::Ordering::Relaxed) != run) });
         cx.spawn(async move |this, cx| {
             let files = work.await;
             let _ = this.update(cx, |this, cx| {

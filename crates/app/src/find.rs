@@ -1,6 +1,10 @@
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::AtomicU64;
+use std::sync::Arc;
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use doc_model::{Document, GroupId};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -278,9 +282,11 @@ fn task_line_shown(line: &str) -> Option<String> {
     Some(format!("{}{head}{}", &line[..m.start], &line[m.end..]))
 }
 
-/// Reads from disk what isn't live; run off the UI thread.
-pub fn search_jobs(jobs: Vec<Job>, q: &str, o: &FindOptions) -> Vec<FileHits> {
+/// Reads from disk what isn't live; run off the UI thread. Gives up, with what it has, once
+/// `stale` says a newer search has started.
+pub fn search_jobs(jobs: Vec<Job>, q: &str, o: &FindOptions, stale: &dyn Fn() -> bool) -> Vec<FileHits> {
     jobs.into_iter()
+        .take_while(|_| !stale())
         .filter_map(|j| {
             let s = match j.source {
                 Source::Live(s) => s,
@@ -381,9 +387,25 @@ pub struct FindBar {
     pub page_replaceable: usize,
     pub list_open: bool,
     pub run: u64,
-    list_scroll: ScrollHandle,
+    /// `run` for the searches off the UI thread, so one a newer search has replaced stops.
+    pub newest: Arc<AtomicU64>,
+    list_scroll: UniformListScrollHandle,
+    /// The list's rows as of the last frame; only those in view are built.
+    list_rows: Rc<Vec<ListRow>>,
     reveal: bool,
 }
+
+/// A row of the project's results: indices into `files` and their snippets.
+#[derive(Clone, Copy, Debug)]
+enum ListRow {
+    Heading(usize),
+    File(usize),
+    Hit(usize, usize),
+    More(usize),
+}
+
+/// Every row of the results list is this tall, so the list can build only what's in view.
+const LIST_ROW_H: f32 = 19.;
 
 pub enum FindEvent {
     Updated,
@@ -455,7 +477,9 @@ impl FindBar {
             page_replaceable: 0,
             list_open: false,
             run: 0,
-            list_scroll: ScrollHandle::new(),
+            newest: Arc::default(),
+            list_scroll: UniformListScrollHandle::new(),
+            list_rows: Rc::default(),
             reveal: false,
         }
     }
@@ -496,11 +520,12 @@ impl FindBar {
 
     /// With the live count for `place`: the page is ahead of the background search.
     pub fn counts(&self) -> Vec<(Place, usize)> {
+        let found: FxHashMap<&Place, usize> = self.files.iter().map(|f| (&f.place, f.count)).collect();
         let mut out: Vec<(Place, usize)> = self
             .order
             .iter()
             .filter_map(|p| {
-                let n = if *p == self.place { self.spots.len() } else { self.files.iter().find(|f| f.place == *p).map_or(0, |f| f.count) };
+                let n = if *p == self.place { self.spots.len() } else { found.get(p).copied().unwrap_or(0) };
                 (n > 0).then(|| (p.clone(), n))
             })
             .collect();
@@ -517,18 +542,18 @@ impl FindBar {
         (n + self.page_replaceable, k + usize::from(self.page_replaceable > 0))
     }
 
+    #[cfg(test)]
     pub fn project_total(&self) -> usize {
         self.counts().iter().map(|(_, n)| n).sum()
     }
 
-    fn count_label(&self, cx: &App) -> String {
+    fn count_label(&self, counts: &[(Place, usize)], cx: &App) -> String {
         if self.query_text(cx).is_empty() {
             return String::new();
         }
         let (i, n) = match self.scope {
             Scope::File => (self.current, self.spots.len()),
             Scope::Project => {
-                let counts = self.counts();
                 let before: usize = counts.iter().take_while(|(p, _)| *p != self.place).map(|(_, n)| n).sum();
                 (self.current.map(|c| before + c), counts.iter().map(|(_, n)| n).sum())
             }
@@ -541,13 +566,13 @@ impl FindBar {
         }
     }
 
-    fn project_summary(&self) -> String {
-        let total = self.project_total();
+    fn project_summary(&self, counts: &[(Place, usize)]) -> String {
+        let total: usize = counts.iter().map(|(_, n)| n).sum();
         if total == 0 {
             return if self.searching { tr!("searching…").into() } else { tr!("nothing found").into() };
         }
-        let counts = self.counts();
-        let notes = counts.iter().filter(|(p, _)| self.files.iter().any(|f| f.place == *p && f.section == NOTES)).count();
+        let in_notes: FxHashSet<&Place> = self.files.iter().filter(|f| f.section == NOTES).map(|f| &f.place).collect();
+        let notes = counts.iter().filter(|(p, _)| in_notes.contains(p)).count();
         let drawer = counts.iter().any(|(p, _)| *p == Place::Drawer);
         let files = counts.len() - notes - usize::from(drawer);
         let mut parts = Vec::new();
@@ -589,7 +614,9 @@ fn toggle(id: &'static str, label: &'static str, on: bool) -> Stateful<Div> {
 
 impl Render for FindBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let count = self.count_label(cx);
+        let counts = self.counts();
+        let project_total: usize = counts.iter().map(|(_, n)| n).sum();
+        let count = self.count_label(&counts, cx);
         let has_query = !self.query_text(cx).is_empty();
         // The fields give way when the window is narrow (down to 120), the buttons don't.
         let field = |v: &Entity<TextView>| {
@@ -688,7 +715,7 @@ impl Render for FindBar {
             .when(self.in_project && scope == Scope::Project, |d| d.child(toggle("opt-notes", tr!("notes"), opts.notes).on_click(set(|o| o.notes = !o.notes)).test_support()));
 
         let summary = has_query.then(|| {
-            let whole = self.in_project.then(|| self.project_total()).filter(|n| *n > 0);
+            let whole = self.in_project.then_some(project_total).filter(|n| *n > 0);
             let (left, right): (String, Option<String>) = match scope {
                 Scope::File => {
                     let n = self.spots.len();
@@ -710,9 +737,9 @@ impl Render for FindBar {
                     }
                     (left, whole.filter(|w| *w > n).map(|w| self.names.in_whole(w)))
                 }
-                Scope::Project => (self.project_summary(), None),
+                Scope::Project => (self.project_summary(&counts), None),
             };
-            let fold = scope == Scope::Project && self.project_total() > 0;
+            let fold = scope == Scope::Project && project_total > 0;
             let open = self.list_open;
             div()
                 .id("find-summary")
@@ -756,7 +783,7 @@ impl Render for FindBar {
                 .test_support()
         });
 
-        let list = (scope == Scope::Project && self.list_open && self.project_total() > 0).then(|| self.render_list(cx));
+        let list = (scope == Scope::Project && self.list_open && project_total > 0).then(|| self.render_list(cx));
         let reveal_row = std::mem::take(&mut self.reveal);
 
         div()
@@ -803,7 +830,7 @@ impl Render for FindBar {
             .children(list.map(|(l, at)| {
                 if reveal_row {
                     if let Some(at) = at {
-                        self.list_scroll.scroll_to_item(at);
+                        self.list_scroll.scroll_to_item(at, ScrollStrategy::Nearest);
                     }
                 }
                 l
@@ -813,43 +840,64 @@ impl Render for FindBar {
 }
 
 impl FindBar {
-    fn render_list(&mut self, cx: &mut Context<Self>) -> (AnyElement, Option<usize>) {
-        let text = c(theme::text());
-        let tag = c(theme::original());
-        let mut rows: Vec<AnyElement> = Vec::new();
+    fn list_rows(&self) -> (Vec<ListRow>, Option<usize>) {
+        let mut rows = Vec::new();
         let mut at = None;
-        let mut section: Option<String> = None;
-        for f in &self.files {
-            if section.as_deref() != Some(f.section.as_str()) && !(f.section.is_empty() && section.is_none()) {
-                section = Some(f.section.clone());
+        let mut section: Option<&str> = None;
+        for (i, f) in self.files.iter().enumerate() {
+            if section != Some(f.section.as_str()) && !(f.section.is_empty() && section.is_none()) {
+                section = Some(f.section.as_str());
                 if !f.section.is_empty() {
-                    let heading = if f.section == NOTES { tr!("notes").to_string() } else { f.section.clone() };
-                    rows.push(div().mt(px(6.)).px(px(4.)).text_size(px(10.5)).text_color(c(theme::faint())).child(heading).into_any_element());
+                    rows.push(ListRow::Heading(i));
                 }
             }
             let here = f.place == self.place;
-            let count = if here { self.spots.len() } else { f.count };
             if f.place != Place::Drawer {
-                rows.push(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .px(px(4.))
-                        .py(px(1.))
-                        .text_size(px(12.))
-                        .text_color(if here { c(theme::text()) } else { c(theme::text_2()) })
-                        .child(div().flex_none().min_w(px(16.)).text_right().text_size(px(11.)).text_color(if here { c(theme::accent()) } else { c(theme::faint()) }).child(f.no.clone()))
-                        .child(div().flex_1().min_w_0().truncate().child(f.label.clone()))
-                        .child(div().flex_none().text_size(px(10.5)).text_color(c(theme::faint())).child(count.to_string()))
-                        .into_any_element(),
-                );
+                rows.push(ListRow::File(i));
             }
-            for (j, s) in f.snippets.iter().enumerate() {
-                let on = here && self.current == Some(j);
-                if on {
+            for j in 0..f.snippets.len() {
+                if here && self.current == Some(j) {
                     at = Some(rows.len());
                 }
+                rows.push(ListRow::Hit(i, j));
+            }
+            if f.count > f.snippets.len() {
+                rows.push(ListRow::More(i));
+            }
+        }
+        (rows, at)
+    }
+
+    fn list_row(&self, row: ListRow, cx: &mut Context<Self>) -> AnyElement {
+        let h = px(LIST_ROW_H);
+        match row {
+            ListRow::Heading(i) => {
+                let section = &self.files[i].section;
+                let heading = if section == NOTES { tr!("notes").to_string() } else { section.clone() };
+                div().w_full().h(h).flex().items_end().pb(px(1.)).px(px(4.)).text_size(px(10.5)).text_color(c(theme::faint())).child(heading).into_any_element()
+            }
+            ListRow::File(i) => {
+                let f = &self.files[i];
+                let here = f.place == self.place;
+                let count = if here { self.spots.len() } else { f.count };
+                div()
+                    .w_full()
+                    .h(h)
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(4.))
+                    .text_size(px(12.))
+                    .text_color(if here { c(theme::text()) } else { c(theme::text_2()) })
+                    .child(div().flex_none().min_w(px(16.)).text_right().text_size(px(11.)).text_color(if here { c(theme::accent()) } else { c(theme::faint()) }).child(f.no.clone()))
+                    .child(div().flex_1().min_w_0().truncate().child(f.label.clone()))
+                    .child(div().flex_none().text_size(px(10.5)).text_color(c(theme::faint())).child(count.to_string()))
+                    .into_any_element()
+            }
+            ListRow::Hit(i, j) => {
+                let f = &self.files[i];
+                let s = &f.snippets[j];
+                let on = f.place == self.place && self.current == Some(j);
                 let tag_word = match s.kind {
                     SpotKind::Page => "",
                     SpotKind::Ghost => tr!("cut"),
@@ -859,46 +907,62 @@ impl FindBar {
                 let label = if tag_word.is_empty() { String::new() } else { format!("{tag_word} ") };
                 let line = format!("{label}{}", s.text);
                 let hit = label.len() + s.hit.start..label.len() + s.hit.end;
-                let mut marks = vec![(hit, HighlightStyle { color: Some(text), ..Default::default() })];
+                let mut marks = vec![(hit, HighlightStyle { color: Some(c(theme::text())), ..Default::default() })];
                 if !label.is_empty() {
-                    marks.insert(0, (0..label.len() - 1, HighlightStyle { color: Some(tag), ..Default::default() }));
+                    marks.insert(0, (0..label.len() - 1, HighlightStyle { color: Some(c(theme::original())), ..Default::default() }));
                 }
                 let place = f.place.clone();
-                rows.push(
-                    div()
-                        .id(SharedString::from(format!("hit-{}-{j}", f.label)))
-                        .pl(px(28.))
-                        .pr(px(4.))
-                        .py(px(1.))
-                        .rounded(px(4.))
-                        .cursor_pointer()
-                        .text_size(px(11.5))
-                        .line_height(px(17.))
-                        .text_color(c(theme::muted()))
-                        .truncate()
-                        .when(on, |d| d.bg(ca(theme::line(), 0.9)).text_color(c(theme::text_2())))
-                        .hover(|d| d.bg(ca(theme::line(), 0.6)))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(FindEvent::GoTo(place.clone(), j))))
-                        .child(StyledText::new(line).with_highlights(marks))
-                        .test_support()
-                        .into_any_element(),
-                );
+                div()
+                    .id(SharedString::from(format!("hit-{}-{j}", f.label)))
+                    .w_full()
+                    .h(h)
+                    .pl(px(28.))
+                    .pr(px(4.))
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .text_size(px(11.5))
+                    .line_height(h)
+                    .text_color(c(theme::muted()))
+                    .truncate()
+                    .when(on, |d| d.bg(ca(theme::line(), 0.9)).text_color(c(theme::text_2())))
+                    .hover(|d| d.bg(ca(theme::line(), 0.6)))
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(FindEvent::GoTo(place.clone(), j))))
+                    .child(StyledText::new(line).with_highlights(marks))
+                    .test_support()
+                    .into_any_element()
             }
-            if f.count > f.snippets.len() {
-                rows.push(div().pl(px(28.)).text_size(px(11.)).text_color(c(theme::faint())).child(trn!("{n} more", "{n} more", f.count - f.snippets.len())).into_any_element());
+            ListRow::More(i) => {
+                let f = &self.files[i];
+                div().w_full().h(h).line_height(h).pl(px(28.)).text_size(px(11.)).text_color(c(theme::faint())).child(trn!("{n} more", "{n} more", f.count - f.snippets.len())).into_any_element()
             }
         }
+    }
+
+    /// Only the rows in view are built: a word in most of a journal's days is thousands of rows.
+    fn render_list(&mut self, cx: &mut Context<Self>) -> (AnyElement, Option<usize>) {
+        let (rows, at) = self.list_rows();
+        let n = rows.len();
+        self.list_rows = Rc::new(rows);
+        let list = uniform_list(
+            "find-rows",
+            n,
+            cx.processor(|this, range: Range<usize>, _, cx| {
+                let rows = this.list_rows.clone();
+                rows[range.start.min(rows.len())..range.end.min(rows.len())].iter().map(|r| this.list_row(*r, cx)).collect::<Vec<_>>()
+            }),
+        )
+        .with_sizing_behavior(ListSizingBehavior::Infer)
+        .max_h(px(440.))
+        // Out to the bar's edges, as the summary.
+        .mx(px(-8.))
+        .px(px(8.))
+        .pt(px(5.))
+        .track_scroll(&self.list_scroll);
         let el = div()
             .id("find-list")
             .flex()
             .flex_col()
-            .max_h(px(440.))
-            // Out to the bar's edges, as the summary: a scroll list clips its footer's mx -8.
-            .mx(px(-8.))
-            .px(px(8.))
-            .overflow_y_scroll()
-            .track_scroll(&self.list_scroll)
-            .children(rows)
+            .child(list)
             .child(
                 div()
                     .flex()

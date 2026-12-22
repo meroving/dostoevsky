@@ -42,8 +42,20 @@ pub fn format(year: i32, month: u32, day: u32, form: Form) -> Option<String> {
     format_in(l10n::current(), year, month, day, form)
 }
 
+/// Remembered, since a journal's list labels every day it has on each frame and the system's
+/// formatter takes microseconds a date.
 pub fn format_in(lang: Lang, year: i32, month: u32, day: u32, form: Form) -> Option<String> {
-    Some(platform::format(lang, form.template(), true, noon(year, month, day)?))
+    type Key = (Lang, i32, u32, u32, Form);
+    thread_local! {
+        static WRITTEN: std::cell::RefCell<rustc_hash::FxHashMap<Key, Option<String>>> = Default::default();
+    }
+    let key = (lang, year, month, day, form);
+    if let Some(s) = WRITTEN.with(|w| w.borrow().get(&key).cloned()) {
+        return s;
+    }
+    let s = noon(year, month, day).map(|t| platform::format(lang, form.template(), true, t));
+    WRITTEN.with(|w| w.borrow_mut().insert(key, s.clone()));
+    s
 }
 
 fn noon(year: i32, month: u32, day: u32) -> Option<i64> {

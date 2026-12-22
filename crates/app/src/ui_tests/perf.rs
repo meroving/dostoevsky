@@ -296,7 +296,7 @@ fn nfr_1_a_journal_kept_for_years() {
     let found = t.elapsed();
     let hits = ui.read(|ws, cx| ws.find.as_ref().map(|f| f.read(cx).files.len()).unwrap_or(0));
     eprintln!("perf: find in the journal: {hits} days with hits");
-    check("find a word across the journal", found, budget(500.));
+    check("find a word across the journal", found, budget(250.));
     let t = Instant::now();
     let files: Vec<_> = tree.in_order().map(|e| e.path.clone()).collect();
     for path in &files {

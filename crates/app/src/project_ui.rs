@@ -198,6 +198,17 @@ pub struct ProjectWindow {
     scroll: ScrollHandle,
     watcher: Option<crate::external::Watch>,
     pub drawer: crate::drawer::SharedDrawer,
+    /// Kept between frames; `forget_sums` whenever `tree` or `facts` change.
+    sums: std::cell::RefCell<Option<std::rc::Rc<Sums>>>,
+}
+
+/// What the list's files on disk add up to, the page aside. Adding up a thousand journal days on
+/// every keystroke would be most of a frame.
+#[derive(Debug, Default, PartialEq)]
+struct Sums {
+    words: usize,
+    open: usize,
+    main: FxHashSet<PathBuf>,
 }
 
 fn facts_of(path: &Path, stamp: SystemTime) -> Option<Facts> {
@@ -252,16 +263,42 @@ impl ProjectWindow {
     }
 
     fn open_total(&self, live: Option<(&Path, usize)>) -> usize {
-        let mut n: usize = self.tree.main.iter().flat_map(|g| g.entries.iter()).filter_map(|e| self.open_of(&e.path, live)).sum();
-        // Today, before its file exists, is a placeholder row rather than an entry.
-        if let Some((path, k)) = live {
-            let listed = self.tree.main.iter().flat_map(|g| g.entries.iter()).any(|e| e.path == path);
-            let day = path.file_stem().and_then(|s| project::parse_day(&s.to_string_lossy()));
-            if !listed && day.is_some() {
-                n += k;
-            }
+        let sums = self.sums();
+        let Some((path, k)) = live else { return sums.open };
+        if sums.main.contains(path) {
+            return sums.open - self.facts.get(path).map_or(0, |f| f.open) + k;
         }
-        n
+        // Today, before its file exists, is a placeholder row rather than an entry.
+        let day = path.file_stem().and_then(|s| project::parse_day(&s.to_string_lossy()));
+        if day.is_some() { sums.open + k } else { sums.open }
+    }
+
+    fn add_up(&self) -> Sums {
+        let mut sums = Sums::default();
+        for e in self.tree.main.iter().flat_map(|g| g.entries.iter()) {
+            if let Some(f) = self.facts.get(&e.path) {
+                sums.words += f.words;
+                sums.open += f.open;
+            }
+            sums.main.insert(e.path.clone());
+        }
+        sums
+    }
+
+    fn sums(&self) -> std::rc::Rc<Sums> {
+        let kept = self.sums.borrow().clone();
+        if let Some(sums) = kept {
+            debug_assert_eq!(*sums, self.add_up(), "the tree or the facts changed without forget_sums");
+            return sums;
+        }
+        let sums = std::rc::Rc::new(self.add_up());
+        *self.sums.borrow_mut() = Some(sums.clone());
+        sums
+    }
+
+    /// After `tree` or `facts` change.
+    pub fn forget_sums(&self) {
+        self.sums.borrow_mut().take();
     }
 
     /// `live` is the page's own count, ahead of the disk.
@@ -304,8 +341,12 @@ impl ProjectWindow {
             }
             for e in &g.entries {
                 let row = if journal {
-                    let label = self.facts.get(&e.path).map(|f| f.first_line.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| "…".into());
-                    let open = self.open_of(&e.path, live_open).unwrap_or(0);
+                    let facts = self.facts.get(&e.path);
+                    let label = facts.map(|f| f.first_line.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| "…".into());
+                    let open = match live_open {
+                        Some((p, n)) if p == e.path => n,
+                        _ => facts.map_or(0, |f| f.open),
+                    };
                     Row::File { path: e.path.clone(), no: e.day.map(Day::label).unwrap_or_default(), label, detail: String::new(), placeholder: false, loose: false, open }
                 } else {
                     let detail = if plain { when(e.modified) } else { self.words(&e.path, live).map(l10n::thousands).unwrap_or_default() };
@@ -482,13 +523,17 @@ impl ProjectWindow {
     }
 
     pub fn counts_toward_total(&self, path: &Path) -> bool {
-        self.tree.main.iter().flat_map(|g| g.entries.iter()).any(|e| e.path == path)
+        self.sums().main.contains(path)
     }
 
     fn summary(&self, live: Option<(&Path, usize)>) -> String {
         let groups = &self.tree.main;
         let n: usize = groups.iter().map(|g| g.entries.len()).sum();
-        let words: usize = groups.iter().flat_map(|g| g.entries.iter()).filter_map(|e| self.words(&e.path, live)).sum();
+        let sums = self.sums();
+        let words = match live {
+            Some((path, w)) if sums.main.contains(path) => sums.words - self.facts.get(path).map_or(0, |f| f.words) + w,
+            _ => sums.words,
+        };
         let words = trn!("{count} word", "{count} words", words, count = l10n::thousands(words));
         let count = l10n::thousands(n);
         match self.tree.kind {
@@ -654,6 +699,7 @@ impl Workspace {
             scroll: ScrollHandle::new(),
             watcher: None,
             drawer,
+            sums: Default::default(),
         });
         // A note on the page opens the notes, so its row shows.
         if let (Some(p), Some(path)) = (&mut self.project, self.model.read(cx).path.clone()) {
@@ -695,6 +741,7 @@ impl Workspace {
         }
         let Some(p) = &mut self.project else { return false };
         p.tree = project::scan_as(&root, Some(s));
+        p.forget_sums();
         self.remember_project();
         self.quiet_journal_page(cx);
         self.publish_project(cx);
@@ -726,6 +773,7 @@ impl Workspace {
         p.look = look;
         if !p.tree.chosen {
             p.tree = project::scan_as(&root, Some(project::Settings { look: Default::default(), ..s }));
+            p.forget_sums();
         }
         self.remember_project();
         self.publish_project(cx);
@@ -775,6 +823,7 @@ impl Workspace {
         p.page = page;
         if !p.tree.chosen {
             p.tree = project::scan_as(&root, Some(project::Settings { look: Default::default(), ..s }));
+            p.forget_sums();
         }
         self.remember_project();
         self.publish_project(cx);
@@ -926,6 +975,7 @@ impl Workspace {
         }
         let kind_changed = tree.kind != p.tree.kind;
         p.tree = tree;
+        p.forget_sums();
         if kind_changed {
             self.quiet_journal_page(cx);
             self.publish_project(cx);
@@ -954,6 +1004,7 @@ impl Workspace {
             let _ = this.update(cx, |this, cx| {
                 if let Some(p) = &mut this.project {
                     p.facts.extend(done);
+                    p.forget_sums();
                     cx.notify();
                 }
             });
@@ -1528,6 +1579,7 @@ impl Workspace {
                 }
                 if let Some(f) = p.facts.remove(&r.from) {
                     p.facts.insert(r.to.clone(), f);
+                    p.forget_sums();
                 }
                 if p.last.as_deref() == Some(r.from.as_path()) {
                     p.last = Some(r.to.clone());
