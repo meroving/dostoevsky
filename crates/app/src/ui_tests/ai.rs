@@ -1658,6 +1658,60 @@ fn fix_mistakes_without_a_model() {
     assert_eq!(ui.text(), doc, "one undo step");
 }
 
+/// dsky-down.4 (mockup consistency B): with no model Fix mistakes lists a word written with ё and
+/// with е as one row, settled on the text's usual form with ↩ or left as written with ⌫.
+#[test]
+fn fix_mistakes_settles_a_word_written_two_ways() {
+    let doc = "Он ещё здесь и ещё ждёт. Ещё рано, сказал он. Еще бы, еще бы.\n";
+    let words = "он ещё еще здесь и ждёт рано сказал бы";
+    let mut ui = Ui::open(doc);
+    ui.use_dictionary(words);
+    ui.keys("alt-cmd-l");
+    ui.keys("1");
+    assert_eq!(ui.text(), "Он ещё здесь и ещё ждёт. Ещё рано, сказал он. Ещё бы, ещё бы.\n", "the usual form shows");
+    assert_eq!(ui.groups().len(), 2, "a word group a place");
+    let pairs = ui.read(|ws, _| ws.lab.made.as_ref().map(|m| m.pairs.iter().map(|p| (p.groups.len(), p.label.usual.clone(), p.label.written.clone(), p.label.note.clone())).collect::<Vec<_>>()));
+    assert_eq!(pairs, Some(vec![(2, "ещё".to_string(), "еще".to_string(), "ещё 3× in the text".to_string())]), "one row for both places");
+    assert!(ui.has_element("review-twice") && !ui.has_element("review-changes"), "its own section");
+    assert_eq!(ui.element("pair-settle").label(), Some("ещё"));
+    assert_eq!(ui.element("pair-mine").label(), Some("еще"));
+    assert!(ui.has_element(("review-place", 1usize)), "the other place under the first");
+    ui.win.update(|ws, w, cx| w.focus(&ws.lab.focus, cx));
+    ui.keys("enter");
+    assert!(ui.groups().is_empty(), "↩ settles both places");
+    assert_eq!(ui.text(), "Он ещё здесь и ещё ждёт. Ещё рано, сказал он. Ещё бы, ещё бы.\n");
+    ui.undo();
+    assert_eq!(ui.groups().len(), 2, "one ⌘Z");
+
+    let mut ui = Ui::open(doc);
+    ui.use_dictionary(words);
+    ui.keys("alt-cmd-l");
+    ui.keys("1");
+    ui.win.update(|ws, w, cx| w.focus(&ws.lab.focus, cx));
+    ui.keys("backspace");
+    assert!(ui.groups().is_empty(), "⌫ settles both on what was written");
+    assert_eq!(ui.text(), doc);
+}
+
+/// dsky-down.4: in a book the other chapters count too, read off the main thread: here ё and е
+/// are one each, the book has е three times.
+#[test]
+fn fix_mistakes_counts_the_whole_book() {
+    let d = crate::ui_tests::TempDir::new("twice-book");
+    d.file("01-one.md", "# Один\n\nЕщё рано, сказал он. Еще бы.\n");
+    d.file("02-two.md", "# Два\n\nОн еще здесь и еще ждёт.\n");
+    let settings = crate::project::Settings { kind: crate::project::Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() };
+    crate::project::write_settings(&d.0, &settings).unwrap();
+    let mut ui = crate::ui_tests::Ui::open_folder(&d.0);
+    ui.use_dictionary("один два ещё еще рано сказал он бы здесь и ждёт");
+    ui.keys("alt-cmd-l");
+    ui.keys("1");
+    assert!(ui.wait_for(5., |ui| ui.groups().len() == 1), "{}", ui.text());
+    assert!(ui.text().contains("Еще рано"), "the book's form: {}", ui.text());
+    let note = ui.read(|ws, _| ws.lab.made.as_ref().and_then(|m| m.pairs.first().map(|p| p.label.note.clone())));
+    assert_eq!(note.as_deref(), Some("еще 3× in the book"));
+}
+
 /// dsky-55uo.3: with no model Fix mistakes fixes spacing too, and Hard to read marks a comma splice.
 #[test]
 fn spacing_and_comma_splices_without_a_model() {

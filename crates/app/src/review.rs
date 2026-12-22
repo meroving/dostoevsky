@@ -562,9 +562,13 @@ impl Workspace {
                 sum.push(trn!("{n} already in {language}", "{n} already in {language}", same, language = to.ui_name()));
             }
         } else if let Some(ty) = &self.lab.made {
-            let (fixed, versions) = (ty.fixed, ty.groups.len() - ty.fixed);
+            let paired: usize = ty.pairs.iter().map(|p| p.groups.len()).sum();
+            let (fixed, versions) = (ty.fixed.saturating_sub(paired), ty.groups.len() - ty.fixed);
             if fixed > 0 {
                 sum.push(trn!("{n} fixed", "{n} fixed", fixed));
+            }
+            if !ty.pairs.is_empty() {
+                sum.push(trn!("{n} written two ways", "{n} written two ways", ty.pairs.len()));
             }
             if versions > 0 {
                 sum.push(if ty.pass.is_some_and(|p| p.word_level()) {
@@ -671,8 +675,8 @@ impl Workspace {
         let mut out: Vec<AnyElement> = Vec::new();
         let mut current_row = None;
         let mut keys: Vec<FooterKey> = vec![("↑↓", text_key(tr!("go to")), false)];
-        let dealt = |mark: bool, out: &mut Vec<AnyElement>, decided: &[crate::lab::Decided]| {
-            let mut d: Vec<(usize, &crate::lab::Decided)> = decided.iter().enumerate().filter(|(_, d)| d.mark == mark).collect();
+        let dealt = |which: &dyn Fn(&crate::lab::Decided) -> bool, out: &mut Vec<AnyElement>, decided: &[crate::lab::Decided]| {
+            let mut d: Vec<(usize, &crate::lab::Decided)> = decided.iter().enumerate().filter(|(_, d)| which(d)).collect();
             d.sort_by_key(|(_, d)| d.at);
             for (i, x) in d {
                 let (word, colour) = match x.outcome {
@@ -684,6 +688,12 @@ impl Workspace {
                     Outcome::Dismissed => (tr!("dismissed"), c(theme::faint())),
                 };
                 let what = match &x.diff {
+                    // A pair says how many places it settled.
+                    Some((was, now)) if x.places > 1 => {
+                        let mut parts = diff_parts(&review_text::word_diff(was, now), true);
+                        parts.push((format!(" · {}", x.places), Look::Context));
+                        styled(parts)
+                    }
                     Some((was, now)) => diff_text(&review_text::word_diff(was, now), true),
                     None => styled(vec![(x.label.clone(), Look::Context)]),
                 };
@@ -703,16 +713,22 @@ impl Workspace {
         };
         let decided = self.lab.decided.clone();
 
-        let changes_done = decided.iter().filter(|d| !d.mark).count();
+        let is_change = |d: &crate::lab::Decided| !d.mark && d.places == 0;
+        let changes_done = decided.iter().filter(|d| is_change(d)).count();
         if self.lab.made.is_none() && changes_done > 0 {
             out.push(section("review-changes", tr!("Changes"), changes_done));
-            dealt(false, &mut out, &decided);
+            dealt(&is_change, &mut out, &decided);
         }
         if let Some(made) = &self.lab.made {
-            let n = made.groups.len() + changes_done;
+            // Places written two ways are listed by pair, in their own section.
+            let changes = made.changes();
+            let show_changes = !changes.is_empty() || changes_done > 0;
+            let n = changes.len() + changes_done;
             let translation = made.to.is_some();
-            out.push(section("review-changes", if translation { tr!("Translations") } else { tr!("Changes") }, n));
-            if made.groups.len() > 1 {
+            if show_changes {
+                out.push(section("review-changes", if translation { tr!("Translations") } else { tr!("Changes") }, n));
+            }
+            if changes.len() > 1 {
                 let keep = self.lab_keepable_groups(cx).len();
                 let on = if translation {
                     tr!("translations")
@@ -743,6 +759,9 @@ impl Workspace {
                 );
             }
             for (i, &g) in made.groups.iter().enumerate() {
+                if made.pair_of(g).is_some() {
+                    continue;
+                }
                 let Some((info, range)) = doc.iter().find(|(info, _)| info.id == g).cloned() else { continue };
                 let fix = i < made.fixed;
                 // A translation is settled like a fix: you asked for it, and it shows.
@@ -887,7 +906,137 @@ impl Workspace {
                 }
                 out.push(row.test_support().into_any_element());
             }
-            dealt(false, &mut out, &decided);
+            if show_changes {
+                dealt(&is_change, &mut out, &decided);
+            }
+        }
+
+        // Things written two ways (dsky-down.4, mockup consistency B): a row per pair, its places
+        // listed under the first, settled together.
+        let is_pair = |d: &crate::lab::Decided| d.places > 0;
+        let pairs_done = decided.iter().filter(|d| is_pair(d)).count();
+        let open_pairs = self.lab.made.as_ref().map_or(0, |m| m.pairs.len());
+        if open_pairs + pairs_done > 0 {
+            out.push(section("review-twice", tr!("Written two ways"), open_pairs + pairs_done));
+            if open_pairs > 1 {
+                out.push(
+                    div()
+                        .id("review-twice-all")
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(5.))
+                        .pb(px(4.))
+                        .child(lead(tr!("Settle all on"), 11.))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(5.))
+                                .child(small_button("settle-twice-all", tr!("commonest"), false).on_click(cx.listener(|this, _, _, cx| this.settle_pairs(None, false, cx))).test_support())
+                                .child(small_button("settle-twice-mine", tr!("mine"), false).on_click(cx.listener(|this, _, _, cx| this.settle_pairs(None, true, cx))).test_support()),
+                        )
+                        .test_support()
+                        .into_any_element(),
+                );
+            }
+        }
+        if let Some(made) = &self.lab.made {
+            let current_pair = made.groups.get(made.current).and_then(|g| made.pair_of(*g)).filter(|_| !on_mark);
+            for (p, pair) in made.pairs.iter().enumerate() {
+                // Each place: its words in their sentence, the change drawn.
+                let mut places: Vec<(usize, StyledText)> = pair
+                    .groups
+                    .iter()
+                    .filter_map(|g| {
+                        let (info, range) = doc.iter().find(|(info, _)| info.id == *g).cloned()?;
+                        let i = made.groups.iter().position(|x| x == g)?;
+                        let (was, to) = (&info.variants.first()?.text, &info.variants.get(1)?.text);
+                        let (b, a) = review_text::around(&idx, range, review_text::BEFORE, review_text::AFTER);
+                        let mut parts = vec![(b, Look::Context)];
+                        parts.extend(diff_parts(&review_text::word_diff(was, to), false));
+                        parts.push((a, Look::Context));
+                        Some((i, styled(parts)))
+                    })
+                    .collect();
+                if places.is_empty() {
+                    continue;
+                }
+                let (first_i, first) = places.remove(0);
+                let current = current_pair == Some(p);
+                if current {
+                    current_row = Some(out.len());
+                }
+                let mut row = div()
+                    .id(("review-pair", p))
+                    .flex()
+                    .flex_col()
+                    .mx(px(-8.))
+                    .px(px(8.))
+                    .py(px(7.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .aria_selected(current)
+                    .when(current, |d| d.bg(ca(theme::accent(), 0.11)))
+                    .when(!current, |d| d.hover(|d| d.bg(ca(theme::line(), 0.6))))
+                    .on_click(cx.listener(move |this, _, _, cx| this.lab_go_to(first_i, cx)))
+                    .child(snippet_box(first, current))
+                    .children(places.into_iter().map(|(i, text)| {
+                        div()
+                            .id(("review-place", i))
+                            .mt(px(3.))
+                            .text_size(px(11.5))
+                            .line_height(px(16.))
+                            .text_color(c(theme::muted()))
+                            .truncate()
+                            .hover(|d| d.text_color(c(theme::text_2())))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.lab_go_to(i, cx);
+                            }))
+                            .child(text)
+                            .test_support()
+                    }))
+                    .child(why(None, &pair.label.note));
+                if current {
+                    let n = pair.groups.len();
+                    let verb = if n > 1 { trn!("Settle {n} on", "Settle {n} on", n) } else { tr!("Settle on").to_string() };
+                    // The verb wraps onto its own line: the two forms only need to fit side by side.
+                    let (usual, written) = if fits(cx, "", &[&pair.label.usual, &pair.label.written]) {
+                        (pair.label.usual.clone(), pair.label.written.clone())
+                    } else {
+                        (tr!("commonest").to_string(), tr!("mine").to_string())
+                    };
+                    row = row.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(6.))
+                            .mt(px(8.))
+                            .child(lead(&verb, 12.))
+                            // The two forms wrap together, never one under the verb and one below.
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(6.))
+                                    .child(button("pair-settle", usual, true).on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.settle_pairs(Some(p), false, cx);
+                                    })).test_support())
+                                    .child(button("pair-mine", written, false).on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.settle_pairs(Some(p), true, cx);
+                                    })).test_support()),
+                            ),
+                    );
+                    keys.push(("↩", text_key(tr!("settle")), false));
+                    keys.push(("⌫", text_key(tr!("mine")), false));
+                }
+                out.push(row.test_support().into_any_element());
+            }
+        }
+        if pairs_done > 0 {
+            dealt(&is_pair, &mut out, &decided);
         }
 
         if let Some(m) = &self.lab.marks {
@@ -991,10 +1140,10 @@ impl Workspace {
                 }
                 out.push(row.test_support().into_any_element());
             }
-            dealt(true, &mut out, &decided);
+            dealt(&|d| d.mark, &mut out, &decided);
         } else if decided.iter().any(|d| d.mark) {
             out.push(section("review-marked", tr!("Marked"), decided.iter().filter(|d| d.mark).count()));
-            dealt(true, &mut out, &decided);
+            dealt(&|d| d.mark, &mut out, &decided);
         }
         keys.push(("esc", text_key(tr!("back")), false));
         (out, current_row, keys)
@@ -1155,6 +1304,9 @@ impl Workspace {
             }
             return;
         }
+        if let Some(p) = self.current_pair() {
+            return self.settle_pairs(Some(p), false, cx);
+        }
         let Some((g, fix)) = self.lab.made.as_ref().and_then(|t| t.groups.get(t.current).map(|g| (*g, t.current < t.fixed || t.to.is_some()))) else { return };
         // A fix settles; versions stay with their alternatives (mockup review-settle).
         if fix {
@@ -1171,6 +1323,9 @@ impl Workspace {
         }
         if self.lab.at_mark() {
             return self.dismiss_mark(cx);
+        }
+        if let Some(p) = self.current_pair() {
+            return self.settle_pairs(Some(p), true, cx);
         }
         if let Some(g) = self.lab.made.as_ref().and_then(|t| t.groups.get(t.current).copied()) {
             self.settle_lab_group(g, Some(0), cx);

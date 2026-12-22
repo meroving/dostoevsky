@@ -1459,5 +1459,22 @@
   "{project}: {value}": "{project}: {value}",
   "Dostoevsky can’t start": "O Dostoevsky não consegue abrir",
   "Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "O Dostoevsky não conseguiu abrir sua janela: os gráficos deste computador não quiseram desenhá-la. Atualizar o driver de vídeo pode ajudar, ou reiniciar o computador.",
-  "The details are in {file}.": "Os detalhes estão em {file}."
+  "The details are in {file}.": "Os detalhes estão em {file}.",
+  "Written two ways": "Escrito de dois jeitos",
+  "commonest": "o mais comum",
+  "no-break space": "espaço inseparável",
+  "space": "espaço",
+  "no space": "sem espaço",
+  "{form} {n}× in the book": "{form} {n}× no livro",
+  "{form} {n}× in the journal": "{form} {n}× no diário",
+  "{form} {n}× in the folder": "{form} {n}× na pasta",
+  "{form} {n}× in the text": "{form} {n}× no texto",
+  "{n} written two ways": [
+    "{n} escrito de dois jeitos",
+    "{n} escritos de dois jeitos"
+  ],
+  "Settle {n} on": [
+    "Adotar em {n} lugar",
+    "Adotar em {n} lugares"
+  ]
 }

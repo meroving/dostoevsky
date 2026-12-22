@@ -1459,5 +1459,22 @@
   "{project}: {value}": "{project}: {value}",
   "Dostoevsky can’t start": "Dostoevsky non riesce ad avviarsi",
   "Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "Dostoevsky non è riuscito ad aprire la sua finestra: la grafica di questo computer non ha voluto disegnarla. Può aiutare aggiornare il driver grafico, o riavviare il computer.",
-  "The details are in {file}.": "I dettagli sono in {file}."
+  "The details are in {file}.": "I dettagli sono in {file}.",
+  "Written two ways": "Scritto in due modi",
+  "commonest": "il più comune",
+  "no-break space": "spazio unificatore",
+  "space": "spazio",
+  "no space": "senza spazio",
+  "{form} {n}× in the book": "{form} {n}× nel libro",
+  "{form} {n}× in the journal": "{form} {n}× nel diario",
+  "{form} {n}× in the folder": "{form} {n}× nella cartella",
+  "{form} {n}× in the text": "{form} {n}× nel testo",
+  "{n} written two ways": [
+    "{n} scritto in due modi",
+    "{n} scritti in due modi"
+  ],
+  "Settle {n} on": [
+    "Adotta in {n} punto",
+    "Adotta in {n} punti"
+  ]
 }

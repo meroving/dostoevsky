@@ -34,7 +34,11 @@ pub struct Finding {
     /// What the range becomes in the commonest form.
     pub fix: String,
     pub kind: Kind,
-    /// How often this spot's form is used in the book, and the commonest one.
+    /// This spot's form and the commonest: the words themselves for a word, the marks for marks
+    /// (“” and «»), the space for French spacing; for a name, the stems the forms share.
+    pub written: String,
+    pub usual: String,
+    /// How often each is used in the book.
     pub count: usize,
     pub majority: usize,
 }
@@ -104,7 +108,7 @@ pub fn consistency(text: &str, lang: Lang, range: Range<usize>, book: &Tally) ->
         if !settles_on(spot.kind, &spot.form) && count >= majority {
             continue;
         }
-        out.push(Finding { range: spot.range.clone(), fix: spot.shape.render(&target, lang), kind: spot.kind, count, majority });
+        out.push(Finding { range: spot.range.clone(), fix: spot.shape.render(&target, lang), kind: spot.kind, written: spot.form.clone(), usual: target, count, majority });
     }
     out.extend(names(text, lang, &range, book));
     out.sort_by_key(|f| f.range.start);
@@ -532,7 +536,15 @@ fn names(text: &str, lang: Lang, range: &Range<usize>, book: &Tally) -> Vec<Find
         };
         let lower = w.text.to_lowercase();
         let Some(ending) = lower.strip_prefix(stem.as_str()) else { continue };
-        out.push(Finding { range: w.range.clone(), fix: recase(&w.text, &format!("{name}{ending}")), kind: Kind::Name, count: rare.all, majority: uses.all });
+        out.push(Finding {
+            range: w.range.clone(),
+            fix: recase(&w.text, &format!("{name}{ending}")),
+            kind: Kind::Name,
+            written: stem.clone(),
+            usual: name.to_string(),
+            count: rare.all,
+            majority: uses.all,
+        });
     }
     out
 }

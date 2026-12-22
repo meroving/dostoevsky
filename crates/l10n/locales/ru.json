@@ -1554,5 +1554,24 @@
   "{project}: {value}": "{project}: {value}",
   "Dostoevsky can’t start": "Dostoevsky не запускается",
   "Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "Dostoevsky не смог открыть окно: графика этого компьютера не стала его рисовать. Может помочь обновление графического драйвера или перезагрузка компьютера.",
-  "The details are in {file}.": "Подробности — в файле {file}."
+  "The details are in {file}.": "Подробности — в файле {file}.",
+  "Written two ways": "Разнобой",
+  "commonest": "самое частое",
+  "no-break space": "неразрывный пробел",
+  "space": "пробел",
+  "no space": "без пробела",
+  "{form} {n}× in the book": "{form} {n}× в книге",
+  "{form} {n}× in the journal": "{form} {n}× в дневнике",
+  "{form} {n}× in the folder": "{form} {n}× в папке",
+  "{form} {n}× in the text": "{form} {n}× в тексте",
+  "{n} written two ways": [
+    "разнобой: {n}",
+    "разнобой: {n}",
+    "разнобой: {n}"
+  ],
+  "Settle {n} on": [
+    "Выбрать в {n} месте",
+    "Выбрать в {n} местах",
+    "Выбрать в {n} местах"
+  ]
 }

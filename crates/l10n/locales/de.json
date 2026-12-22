@@ -1459,5 +1459,22 @@
   "{project}: {value}": "{project}: {value}",
   "Dostoevsky can’t start": "Dostoevsky kann nicht starten",
   "Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "Dostoevsky konnte sein Fenster nicht öffnen: Die Grafik dieses Computers wollte es nicht zeichnen. Den Grafiktreiber zu aktualisieren kann helfen, oder den Computer neu zu starten.",
-  "The details are in {file}.": "Die Einzelheiten stehen in {file}."
+  "The details are in {file}.": "Die Einzelheiten stehen in {file}.",
+  "Written two ways": "Zweierlei geschrieben",
+  "commonest": "häufigste",
+  "no-break space": "geschütztes Leerzeichen",
+  "space": "Leerzeichen",
+  "no space": "kein Leerzeichen",
+  "{form} {n}× in the book": "{form} {n}× im Buch",
+  "{form} {n}× in the journal": "{form} {n}× im Tagebuch",
+  "{form} {n}× in the folder": "{form} {n}× im Ordner",
+  "{form} {n}× in the text": "{form} {n}× im Text",
+  "{n} written two ways": [
+    "{n} zweierlei geschrieben",
+    "{n} zweierlei geschrieben"
+  ],
+  "Settle {n} on": [
+    "An {n} Stelle festlegen auf",
+    "An {n} Stellen festlegen auf"
+  ]
 }
