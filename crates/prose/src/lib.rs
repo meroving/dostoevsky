@@ -1,6 +1,7 @@
 //! Reading prose without a UI: the text's language, reading ease, passive sentences,
-//! echoes, sentence bounds, and a word tagger for systems with none.
+//! echoes, sentence bounds, one thing written two ways, and a word tagger for systems with none.
 
+mod consistency;
 mod ease;
 mod echo;
 mod lang;
@@ -12,6 +13,7 @@ mod token;
 mod tidy;
 mod typing;
 
+pub use consistency::{consistency, Finding as Inconsistency, Kind as InconsistencyKind, Tally};
 pub use ease::{band, ease, stats, syllables, Band, Stats, MIN_WORDS};
 pub use echo::{echoes, plain_tokens, Echo, ECHO_WINDOW};
 pub use lang::{code, detect, detect_code, front_matter_lang, typing_lang, Lang, CODES};
