@@ -2,7 +2,7 @@
 # universal .dmg signed with the Developer ID, notarized and stapled, attached to a draft GitHub
 # Release (dsky-a8n.10, docs/RELEASE.md §4 and §5), and beside it the Windows .msi (dsky-fbso.14),
 # updating itself, and the Linux AppImages for x86_64 and aarch64 (dsky-fbso.13), updating themselves
-# since 1.3.1 (dsky-67pw.1).
+# since 1.3.1 (dsky-67pw.1), each with the .zsync AppImage managers update it from (GitHub issue 6).
 # Look the draft over, then publish it; the Homebrew cask for that .dmg is in the run's summary.
 # The .dmg is usually built locally (docs/RELEASE.md §4): then run this with "No .dmg" once the
 # release exists, and it adds the .msi and the AppImages to it. Pushing a tag runs nothing.
@@ -226,7 +226,19 @@ jobs:
           tail -30 "$RUNNER_TEMP/app.log"
           [ "$code" = 124 ] || { echo "::error::the AppImage exited ($code) instead of staying open"; exit 1; }
 
-      - name: Attach it to the draft release
+      - name: It names the project's releases for AppImage managers, and its .zsync is there
+        run: |
+          app="$(ls target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage)"
+          # Read from the runtime's ELF section: with no FUSE, --appimage-updateinformation starts the app.
+          objcopy --dump-section .upd_info="$RUNNER_TEMP/upd_info" "$app" "$RUNNER_TEMP/runtime"
+          says="$(tr -d '\0' < "$RUNNER_TEMP/upd_info")"
+          want="gh-releases-zsync|meroving|dostoevsky|latest|Dostoevsky-*-${{ matrix.arch }}.AppImage.zsync"
+          [ "$says" = "$want" ] || { echo "::error::the AppImage's update information is \"$says\""; exit 1; }
+          head -c 4096 "$app.zsync" | grep -a "^Filename: $(basename "$app")$"
+
+      - name: Attach it and its .zsync to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage --clobber
+        run: |
+          gh release upload "$TAG" target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage \
+            target/bundle/Dostoevsky-*-${{ matrix.arch }}.AppImage.zsync --clobber

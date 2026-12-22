@@ -631,6 +631,15 @@ decisions behind it: `internal/mockups/auto-update.html`.
   or on Linux anything but an AppImage (`$APPIMAGE` unset: a build, a distribution's package) or an
   AppImage in a folder the writer can't change, shows *Dostoevsky 1.2.0 is available · Download · Not Now*, which opens the release page.
 - **Homebrew:** the cask says `auto_updates true`, so `brew upgrade` leaves a self-updating app alone.
+- **AppImage managers** (GitHub issue 6): the release AppImages (`UPDATES=1`) also carry update
+  information, `gh-releases-zsync|meroving|dostoevsky|latest|Dostoevsky-*-<arch>.AppImage.zsync`, and
+  the release has a `.zsync` beside each AppImage, so AppImageUpdate, AppManager and Gear Lever find
+  the newest published release and fetch only the blocks that changed. appimagetool embeds the line
+  and writes the `.zsync` with the `zsyncmake` it carries; its `X-AppImage-Version` in the desktop
+  entry comes from `VERSION`. That path checks only the `.zsync`'s hashes, fetched over https from
+  GitHub, not the release key; the app's own updater goes on as it is, and either may replace the file.
+  A manager may save the new version under its new file name and keep the old one, which a desktop
+  entry may still name.
 - **Kept in** `prefs.json` (`auto_update`, `check_updates`) and `updates.json` (the last check, failures
   in a row, the version last launched, the ready update, tries).
 - **Tests:** `cargo test -p update` (feed, signatures, resumed downloads, jobs; on the Mac a real `.dmg`
