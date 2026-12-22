@@ -33,11 +33,12 @@ versions. Its build fails if the update URL turns up in the binary.
    commits are added. Squashing `main` again keeps the count where it was: raise the base number in
    the bundle scripts first, or App Store Connect rejects the upload as a build it already has.
 2. **App Store.** Build the sandboxed `.pkg` from that commit, upload it and submit it for review
-   (release by hand, not on approval). **Everything below waits for App Review's approval:** no tag
-   push, GitHub release, cask or `version.json` before it, so the App Store's writers are never a
-   version behind the others. Once it's approved, release it in App Store Connect and go on with
-   step 3 the same day. If review rejects the build, fix it and resubmit; the other channels keep waiting.
-3. **GitHub Release** (after App Review's approval). Tag `vX.Y.Z` on the same commit and push the tag, build the `.dmg` (§4), then
+   (release by hand, not on approval), then go on with step 3 without waiting: App Review takes days,
+   and the other channels ship first. While the App Store has an older version, the landing page leads
+   with the `.dmg` (`MAC_DOWNLOAD=dmg` in `internal/scripts/build_site.sh`). Once it's approved, release
+   it in App Store Connect, set `MAC_DOWNLOAD` back to `store` and deploy the site again. If review
+   rejects the build, fix it and resubmit.
+3. **GitHub Release.** Tag `vX.Y.Z` on the same commit and push the tag, build the `.dmg` (§4), then
    `gh release create vX.Y.Z target/bundle/Dostoevsky-X.Y.Z.dmg --verify-tag --title "Dostoevsky X.Y.Z"`.
    Or run the release workflow on the tag (Actions → Release → Run workflow): it builds, signs,
    notarizes and drafts the release; look it over and publish. Either way the Windows `.msi`
