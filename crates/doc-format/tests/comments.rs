@@ -132,3 +132,57 @@ fn a_chapters_cut_takes_its_comments_to_the_cuts_file() {
     assert_eq!(back.doc.cuts()[0].comments, vec!["Name her?".to_string()]);
     assert_eq!(on_page(&back.doc), vec![("Chapter one".into(), "Stays in the chapter".into())]);
 }
+
+/// COM-16, FILE-FORMAT §4.7a
+#[test]
+fn a_comment_on_the_page_is_a_page_comment_record() {
+    let mut d = Document::from_text(PAGE);
+    d.add_comment(at(&d, "garret"), "Attic?", None).unwrap();
+    d.add_free_comment("Move this scene after the letter?", Some("2026-12-24T09:00:00Z".into()));
+    d.add_free_comment("Too slow to start.\nCut a third.", None);
+    let f = save(&d);
+    assert!(f.starts_with(PAGE), "the body is the text: {f}");
+    let lines: Vec<&str> = f.lines().filter(|l| l.starts_with("{\"kind\":")).collect();
+    assert_eq!(
+        &lines[1..],
+        [
+            "{\"kind\":\"page-comment\",\"text\":\"Move this scene after the letter?\",\"created\":\"2026-12-24T09:00:00Z\"}",
+            "{\"kind\":\"page-comment\",\"text\":\"Too slow to start.\\nCut a third.\"}",
+        ],
+        "after the comments on words, in the order written: {f}"
+    );
+    let l = reload(&f);
+    let back: Vec<String> = l.doc.free_comments().into_iter().map(|c| c.text).collect();
+    assert_eq!(back, ["Move this scene after the letter?", "Too slow to start.\nCut a third."]);
+    assert_eq!(on_page(&l.doc), vec![("garret".into(), "Attic?".into())]);
+}
+
+/// FILE-2: a file whose only extra is a comment on the page gets a trailer; with none it stays plain.
+#[test]
+fn a_comment_on_the_page_alone_gets_a_trailer() {
+    let mut d = Document::from_text(PAGE);
+    assert_eq!(save(&d), PAGE);
+    let id = d.add_free_comment("Check the dates", None);
+    assert!(save(&d).contains("\"kind\":\"page-comment\""));
+    d.delete_comment(id).unwrap();
+    assert_eq!(save(&d), PAGE);
+}
+
+#[test]
+fn unknown_page_comment_fields_are_kept() {
+    let f = format!("{PAGE}\n<!-- dostoevsky:meta v1\n{{\"kind\":\"page-comment\",\"text\":\"hi\",\"color\":\"red\"}}\n-->\n");
+    let l = reload(&f);
+    assert_eq!(l.doc.free_comments()[0].text, "hi");
+    assert_eq!(l.serialize(), f);
+}
+
+/// A chapter keeps its comments on the page; the project's cuts file never gets them.
+#[test]
+fn a_chapters_comments_on_the_page_stay_in_the_chapter() {
+    let mut d = Document::from_text("Chapter one.\n\nHe had avoided his landlady.\n");
+    d.add_free_comment("Whole chapter: too slow", None);
+    d.cut(at(&d, "his landlady"), None).unwrap();
+    let (chapter, cuts) = serialize_page(&d, false, &Preserved::default(), "01.md");
+    assert!(chapter.contains("Whole chapter: too slow"), "{chapter}");
+    assert!(cuts.iter().all(|c| c.records.iter().all(|r| r.get("kind") != Some(&serde_json::json!("page-comment")))));
+}

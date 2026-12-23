@@ -306,7 +306,11 @@ type Final = (String, Vec<doc_model::AltNote>, Vec<(std::ops::Range<usize>, doc_
 
 fn final_of(doc: &doc_model::Document) -> Final {
     let (md, notes) = doc_format::clean_with_notes(doc);
-    (md, notes, doc.clean_comments())
+    // Comments on the page as a whole go on its first paragraph (Word's *My comments*, COM-16).
+    let first = md.lines().next().map_or(0, |l| l.trim_end().chars().count());
+    let free = doc.free_comments().into_iter().filter(|_| first > 0).map(|c| (0..first, c));
+    let comments = free.chain(doc.clean_comments()).collect();
+    (md, notes, comments)
 }
 
 fn chapter_of((md, notes, comments): Final, file_title: String, part: Option<String>) -> Chapter {
@@ -1562,8 +1566,25 @@ fn seg2(id: &'static str, options: Vec<(bool, String, String, bool)>, current: b
 
 #[cfg(test)]
 mod tests {
-    use super::{first_heading, Format, TextMemo};
+    use super::{chapter_of, final_of, first_heading, Format, TextMemo};
     use export::{Style, Text};
+
+    /// COM-16: Word's *My comments* puts comments on the page on its first paragraph.
+    #[test]
+    fn comments_on_the_page_go_on_the_first_paragraph() {
+        let mut d = doc_model::Document::from_text("# The Garret\n\nHe avoided his landlady.\n");
+        d.add_free_comment("Too slow to start", None);
+        d.add_comment(16..23, "Who?", None).unwrap();
+        let ch = chapter_of(final_of(&d), "the garret".into(), None);
+        let mine: Vec<_> = ch.notes.iter().filter_map(|n| n.comment.as_ref().map(|c| (n.range.clone(), c.0.clone()))).collect();
+        assert_eq!(mine, vec![(0..12, "Too slow to start".to_string()), (16..23, "Who?".to_string())]);
+        let mut o = export::Options::new(Style::Page, Text::manuscript(), export::Paper::Letter);
+        o.my_comments = true;
+        let book = export::Book { chapters: vec![ch], ..Default::default() };
+        let entries = export::zip::read(&export::docx::write(&book, &o)).unwrap();
+        let comments = entries.iter().find(|(n, _)| n == "word/comments.xml").map(|(_, b)| String::from_utf8_lossy(b).into_owned()).unwrap();
+        assert!(comments.contains(">Too slow to start<") && comments.contains(">Who?<"), "{comments}");
+    }
 
     #[test]
     fn each_format_starts_in_its_style() {

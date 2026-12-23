@@ -81,7 +81,7 @@ Move the letter earlier?
 
 - After the header line comes **one compact JSON object per line** (JSON Lines). No pretty-printing.
 - Records are sorted by `(at.block, at.offset)`, then by kind (`doc` first, `stash` last), so the output is stable.
-  *(impl)* Body records come first, then note records (by `at.note`), then `stash`. A nested record follows its top-level ancestor (document order). Records written back verbatim (detached groups, unknown kinds) are placed by their own `at`, after generated records at the same place; a detached group's records stay together.
+  *(impl)* Body records come first, then note records (by `at.note`), then `page-comment` (§4.7a), then `stash`. A nested record follows its top-level ancestor (document order). Records written back verbatim (detached groups, unknown kinds) are placed by their own `at`, after generated records at the same place; a detached group's records stay together.
 - **Escaping.** Every `-->` inside a JSON string is written as `--\u003e`. Standard JSON parsers read it back unchanged.
 - `v1` is the major version. Readers must reject a major version higher than they know (and open the body as plain text with a warning). Unknown *kinds* and unknown *fields* must be **kept as they are** and written back on save.
   *(impl)* With a newer major version the whole trailer is kept verbatim and written back after the body; the app should treat the document as read-only. Unknown fields are kept on `doc` and `alt` records, on variant objects (matched by text, so an `at` timestamp survives reordering), on `ghost` records while the ghost stays where it was, and on `stash` records (matched by note quote). Unknown fields *inside* `at` are not kept (anchors are recomputed on every save). Meta lines that aren't JSON objects with a `kind` are kept verbatim at the end of the block.
@@ -223,6 +223,27 @@ PRD §6.5b's **comments** are notes about the text; the model is in ADR-003. The
 - **Ids are not saved.** Records follow the sort order of §4, by their anchor.
 - Unknown fields are kept, matched to the comment by its `text`.
 - An older app keeps a `comment` record as an unknown kind and writes it back. Its anchor may then be stale, and the comment is found again by its quote.
+
+### 4.7a Comments on the page
+
+A comment about the page as a whole, with no words under it, is a `page-comment` record. It has no anchor, so nothing in the body or in re-anchoring concerns it.
+
+```
+{"kind":"page-comment","text":"Move this scene after the letter?","created":"2026-12-24T09:12:00Z"}
+```
+
+| Field | Type | Req | Meaning |
+|---|---|---|---|
+| `text` | string | ✓ | What the comment says. May contain line breaks. |
+| `created` | string | – | When it was written, RFC 3339. |
+| `author` | string | – | Who wrote it, for a comment from another app. No field: the writer. |
+
+*(impl)* Details:
+- **Order.** After every anchored record (body and note records), before `stash`, in the order they were written; that order is the order the app lists them in.
+- It is its own kind, not a `comment` without `at`: an older app drops a `comment` whose quote it can't find, but keeps an unknown kind and writes it back.
+- A document whose only extra is a comment on the page gets a trailer (FILE-2).
+- In a project it stays in the chapter's file, never in the cuts file.
+- Unknown fields are kept, matched to the comment by its `text`.
 
 ## 5. Loading and re-anchoring
 

@@ -1,7 +1,7 @@
 use doc_model::CommentId;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use l10n::{tr, trn};
+use l10n::{tr, trc, trn};
 
 use crate::actions::*;
 use crate::context_menu::{Command, ContextMenu};
@@ -12,6 +12,8 @@ use crate::workspace::Workspace;
 pub(crate) struct CommentEdit {
     pub id: CommentId,
     pub editor: Entity<TextView>,
+    /// Written in its row in the Comments tab (a comment on the page), not on the page.
+    pub in_panel: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +64,30 @@ impl Workspace {
         }
     }
 
+    /// A comment on the page as a whole (COM-13): written in the Comments tab when it shows, or
+    /// when the top of the page, where its note goes, is out of sight; else in the margin there.
+    pub fn add_page_comment(&mut self, _: &AddPageComment, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_comment(window, cx);
+        self.enter_editing(cx);
+        let made = self.model.update(cx, |m, cx| m.edit(cx, |d| Ok(d.add_free_comment("", Some(now())))));
+        if let Ok(id) = made {
+            self.write_comment(id, window, cx);
+        }
+    }
+
+    fn comments_tab_shown(&self, cx: &App) -> bool {
+        let side = crate::panels::side_of(crate::panels::PanelTab::Comments, cx);
+        self.shown_tab(side, cx) == Some(crate::panels::PanelTab::Comments)
+    }
+
     pub(crate) fn write_comment(&mut self, id: CommentId, window: &mut Window, cx: &mut Context<Self>) {
+        let free = self.model.read(cx).doc.free_comments().iter().any(|k| k.id == id);
+        // With ticks on the page there's one ring for all of them: the tab lists them to write in.
+        let ticks = self.page.read(cx).comment_rects.borrow().iter().any(|r| r.2);
+        let in_panel = free && (self.comments_tab_shown(cx) || ticks || !self.page.read(cx).near_top());
+        if in_panel && !self.comments_tab_shown(cx) {
+            self.show_comments(window, cx);
+        }
         if self.comment_edit.as_ref().is_some_and(|e| e.id == id) {
             let f = self.comment_edit.as_ref().map(|e| e.editor.read(cx).focus.clone());
             if let Some(f) = f {
@@ -94,7 +119,7 @@ impl Workspace {
                 }
             });
         }));
-        self.comment_edit = Some(CommentEdit { id, editor });
+        self.comment_edit = Some(CommentEdit { id, editor, in_panel });
         self.page.update(cx, |p, cx| {
             p.editing_comment = Some(id);
             cx.notify();
@@ -152,7 +177,7 @@ impl Workspace {
 
     pub fn delete_page_comments(&mut self, _: &DeleteAllComments, window: &mut Window, cx: &mut Context<Self>) {
         self.end_comment(window, cx);
-        let n = self.model.read(cx).doc.comments().len();
+        let n = self.model.read(cx).doc.comments().len() + self.model.read(cx).doc.free_comments().len();
         if !self.model.read(cx).doc.has_comments() {
             self.flash_status(tr!("There are no comments on this page"), cx);
             return;
@@ -235,7 +260,7 @@ impl Workspace {
     }
 
     pub(crate) fn render_comment_field(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let edit = self.comment_edit.as_ref()?;
+        let edit = self.comment_edit.as_ref().filter(|e| !e.in_panel)?;
         let (id, editor) = (edit.id, edit.editor.clone());
         let page = self.page.read(cx);
         let found = page.comment_rects.borrow().iter().find(|(k, _, _)| *k == id).map(|(_, b, t)| (*b, *t));
@@ -273,13 +298,15 @@ impl Workspace {
         }
         let page = self.page.read(cx);
         let rect = page.comment_rects.borrow().iter().find(|(k, _, t)| *k == id && *t).map(|(_, b, _)| *b)?;
-        let text = page.comments.iter().find(|k| k.id == id)?.text.clone();
+        let k = page.comments.iter().find(|k| k.id == id)?;
+        // The ring of comments on the page shows them all.
+        let texts: Vec<String> = if k.free { page.comments.iter().filter(|k| k.free).map(|k| k.text.clone()).collect() } else { vec![k.text.clone()] };
         let lh = page.layout.as_ref().map_or(px(30.), |l| l.line_height);
         Some(
             FollowPage::new(&self.page, cx)
                 .child(
                     card("comment-peek", rect, lh)
-                        .child(div().pl(px(2.)).font_family(theme::UI).text_size(px(theme::NOTE_PX)).line_height(px(theme::NOTE_LINE)).text_color(c(theme::comment())).child(text))
+                        .children(texts.into_iter().map(|t| div().pl(px(2.)).font_family(theme::UI).text_size(px(theme::NOTE_PX)).line_height(px(theme::NOTE_LINE)).text_color(c(theme::comment())).child(t)))
                         .child(hints(false))
                         .test_support(),
                 )
@@ -410,6 +437,8 @@ pub(crate) struct Row {
     pub chip: String,
     pub date: Option<String>,
     pub range: std::ops::Range<usize>,
+    /// On the page as a whole: no words, no quote.
+    pub free: bool,
 }
 
 /// Chapters that aren't open, by file: (modified time when read, rows).
@@ -434,18 +463,26 @@ fn date_of(created: Option<&str>) -> Option<String> {
 /// `label` names the file, for the whole book.
 fn rows_of(doc: &doc_model::Document, label: Option<&str>, file: Option<&std::path::Path>, ids: bool) -> Vec<Row> {
     let text: Vec<char> = doc.text().chars().collect();
-    doc.comments()
-        .into_iter()
-        .map(|k| {
+    let named = |chip: String| match label {
+        Some(l) => format!("{l} {chip}"),
+        None => chip,
+    };
+    let free = doc.free_comments().into_iter().map(|k| Row {
+        id: ids.then_some(k.id),
+        file: file.map(|f| f.to_path_buf()),
+        quote: String::new(),
+        text: k.text,
+        chip: named(trc!("a comment's chip", "page").to_string()),
+        date: date_of(k.created.as_deref()),
+        range: k.range,
+        free: true,
+    });
+    free.chain(doc.comments().into_iter().map(|k| {
             let quote: String = text.get(k.range.clone()).map(|t| t.iter().collect::<String>()).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
-            let chip = crate::cuts_panel::chip_at(&text, k.range.start, false);
-            let chip = match label {
-                Some(l) => format!("{l} {chip}"),
-                None => chip,
-            };
-            Row { id: ids.then_some(k.id), file: file.map(|f| f.to_path_buf()), quote, text: k.text, chip, date: date_of(k.created.as_deref()), range: k.range }
-        })
-        .collect()
+            let chip = named(crate::cuts_panel::chip_at(&text, k.range.start, false));
+            Row { id: ids.then_some(k.id), file: file.map(|f| f.to_path_buf()), quote, text: k.text, chip, date: date_of(k.created.as_deref()), range: k.range, free: false }
+        }))
+    .collect()
 }
 
 impl Workspace {
@@ -490,7 +527,7 @@ impl Workspace {
         }
         let rows = std::fs::read_to_string(path)
             .ok()
-            .filter(|t| t.contains("\"kind\":\"comment\""))
+            .filter(|t| t.contains("\"kind\":\"comment\"") || t.contains("\"kind\":\"page-comment\""))
             .map(|t| rows_of(&doc_format::parse(&t).doc, Some(label), Some(path), false))
             .unwrap_or_default();
         self.comment_files.borrow_mut().insert(path.to_path_buf(), (stamp, rows.clone()));
@@ -524,11 +561,23 @@ impl Workspace {
                     return;
                 }
                 let doc = &self.model.read(cx).doc;
+                if row.free {
+                    let Some(id) = doc.free_comments().into_iter().find(|k| k.text == row.text).map(|k| k.id) else { return };
+                    self.comment_found = Some(id);
+                    self.write_comment(id, window, cx);
+                    return;
+                }
                 doc.comments().into_iter().find(|k| k.range == row.range && k.text == row.text).or_else(|| doc.comments().into_iter().find(|k| k.text == row.text)).map(|k| k.id)
             }
             _ => None,
         };
         let Some(id) = id else { return };
+        if row.free {
+            // No words to go to: it is written where it is listed.
+            self.comment_found = Some(id);
+            self.write_comment(id, window, cx);
+            return;
+        }
         let Some(range) = self.model.read(cx).doc.comments().into_iter().find(|k| k.id == id).map(|k| k.range) else { return };
         self.comment_found = Some(id);
         self.page.update(cx, |p, cx| {
@@ -537,6 +586,23 @@ impl Workspace {
             cx.notify();
         });
         self.write_comment(id, window, cx);
+    }
+
+    /// *+ new comment*: a comment on the page, written in its row (COM-13).
+    fn render_add_comment_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("comment-add")
+            .px(px(8.))
+            .py(px(5.))
+            .rounded(px(6.))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .text_color(c(theme::faint()))
+            .hover(|d| d.text_color(c(theme::accent())).bg(ca(theme::line(), 0.8)))
+            .on_click(cx.listener(|this, _, window, cx| this.add_page_comment(&AddPageComment, window, cx)))
+            .child(tr!("+ new comment"))
+            .test_support()
+            .into_any_element()
     }
 
     /// The Comments tab (COM-5).
@@ -560,19 +626,47 @@ impl Workspace {
                 }),
             )
         });
+        let writing = self.comment_edit.as_ref().filter(|e| e.in_panel).map(|e| (e.id, e.editor.clone()));
         let mut rows: Vec<AnyElement> = Vec::new();
         let mut n = 0usize;
         for (si, s) in sections.into_iter().enumerate() {
-            if s.rows.is_empty() {
+            // This page's section always shows: it has the row that adds a comment on the page.
+            if s.rows.is_empty() && si > 0 {
                 continue;
             }
             if book {
                 rows.push(crate::list_panel::section_header(("comments-section", si), s.title.clone().unwrap_or_default(), s.rows.len()));
             }
-            for r in s.rows {
+            let free_rows = s.rows.iter().filter(|r| r.free).count();
+            for (ri, r) in s.rows.into_iter().enumerate() {
+                if si == 0 && ri == free_rows {
+                    rows.push(self.render_add_comment_row(cx));
+                }
+                if let Some((_, editor)) = writing.as_ref().filter(|(id, _)| r.id == Some(*id)) {
+                    rows.push(
+                        div()
+                            .id("comment-row-field")
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .px(px(8.))
+                            .py(px(7.))
+                            .rounded(px(6.))
+                            .bg(ca(theme::comment(), 0.06))
+                            .border_1()
+                            .border_color(ca(theme::comment(), 0.35))
+                            .child(editor.clone())
+                            .child(hints(true))
+                            .test_support()
+                            .into_any_element(),
+                    );
+                    n += 1;
+                    continue;
+                }
                 let lit = r.id.is_some() && r.id == found;
                 let id = r.id;
                 let go = r.clone();
+                let free = r.free;
                 rows.push(
                     div()
                         .id(("comment-row", n))
@@ -594,7 +688,7 @@ impl Workspace {
                                 }
                             }),
                         )
-                        .child(div().text_size(px(11.)).line_height(px(16.)).text_color(c(theme::muted())).truncate().child(format!("“{}”", r.quote)))
+                        .when(!free, |d| d.child(div().text_size(px(11.)).line_height(px(16.)).text_color(c(theme::muted())).truncate().child(format!("“{}”", r.quote))))
                         .child(
                             div()
                                 .pl(px(2.))
@@ -614,13 +708,21 @@ impl Workspace {
                                 .text_size(px(10.5))
                                 .line_height(px(15.))
                                 .text_color(c(theme::muted()))
-                                .child(div().px(px(5.)).rounded(px(4.)).border_1().border_color(c(theme::origin_line())).text_color(c(theme::origin_text())).child(r.chip.clone()))
+                                .child(if free {
+                                    div().px(px(5.)).rounded(px(4.)).border_1().border_color(ca(theme::comment(), 0.32)).text_color(ca(theme::comment(), 0.85)).child(r.chip.clone())
+                                } else {
+                                    div().px(px(5.)).rounded(px(4.)).border_1().border_color(c(theme::origin_line())).text_color(c(theme::origin_text())).child(r.chip.clone())
+                                })
                                 .children(r.date.clone()),
                         )
                         .test_support()
                         .into_any_element(),
                 );
                 n += 1;
+            }
+            if si == 0 && free_rows == n {
+                // This page has no comments on words (or none at all): the row goes last.
+                rows.push(self.render_add_comment_row(cx));
             }
         }
         let empty = n == 0;
@@ -662,7 +764,7 @@ impl Workspace {
                                 .px(px(8.))
                                 .text_color(c(theme::faint()))
                                 .text_size(px(12.))
-                                .child(tr!("Notes about the text wait here, each on its words. Select some and press {comment}.", comment = crate::os_text::key("⌥⌘M")))
+                                .child(tr!("Notes about the text wait here. Select some words and press {comment}, or write one about the whole page.", comment = crate::os_text::key("⌥⌘M")))
                                 .test_support(),
                         )
                     }),

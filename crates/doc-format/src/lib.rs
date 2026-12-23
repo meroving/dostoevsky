@@ -84,6 +84,8 @@ pub struct Preserved {
     pub stash_fields: FxHashMap<String, Fields>,
     /// Unknown fields of `comment` records, by the comment's text.
     pub comment_fields: FxHashMap<String, Fields>,
+    /// Unknown fields of `page-comment` records, by the comment's text.
+    pub page_comment_fields: FxHashMap<String, Fields>,
     /// Ids from the file that are valid but not in the derived form ([`ids`]), by group.
     pub id_names: FxHashMap<GroupId, String>,
     pub foreign_trailer: Option<String>,
@@ -192,6 +194,7 @@ pub fn canonical(tree: &DocTree) -> DocTree {
                 ..n.clone()
             })
             .collect(),
+        free_comments: tree.free_comments.clone(),
     }
 }
 

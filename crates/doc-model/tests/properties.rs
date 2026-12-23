@@ -49,6 +49,7 @@ fn apply(d: &mut Document, op: &Op) -> Result<(), TestCaseError> {
     let shown_before = ghosted_chars(d);
     let clean_before = d.clean_text();
     let comments_before = d.comments();
+    let free_before = d.free_comments();
     let versions_before = versions(d);
     match op {
         Op::Replace { a, b, text } => {
@@ -382,12 +383,20 @@ fn apply(d: &mut Document, op: &Op) -> Result<(), TestCaseError> {
         }
         Op::DeleteComment { c } => {
             if let Some(id) = pick_comment(d, *c) {
-                let n = d.comments().len();
+                let n = d.comments().len() + d.free_comments().len();
                 d.delete_comment(id).unwrap();
-                prop_assert_eq!(d.comments().len(), n - 1);
+                prop_assert_eq!(d.comments().len() + d.free_comments().len(), n - 1);
                 prop_assert_eq!(d.comment_text(id), None);
                 prop_assert_eq!(d.text(), before);
             }
+        }
+        Op::FreeComment { text } => {
+            let id = d.add_free_comment(text, None);
+            prop_assert_eq!(d.text(), before, "a comment on the page never changes the text");
+            prop_assert_eq!(d.clean_text(), clean_before);
+            prop_assert_eq!(d.comment_text(id), Some(text.clone()));
+            prop_assert_eq!(d.free_comments().last().map(|c| c.id), Some(id));
+            prop_assert_eq!(&d.comments(), &comments_before, "comments on words stay as they were");
         }
         Op::Undo => {
             d.undo();
@@ -396,6 +405,10 @@ fn apply(d: &mut Document, op: &Op) -> Result<(), TestCaseError> {
             d.redo();
         }
         Op::Break => d.break_undo_group(),
+    }
+    // Comments on the page as a whole follow nothing: only their own ops, undo and redo change them.
+    if !matches!(op, Op::FreeComment { .. } | Op::EditComment { .. } | Op::DeleteComment { .. } | Op::Undo | Op::Redo) {
+        prop_assert_eq!(&d.free_comments(), &free_before);
     }
     let clean = d.clean_text().chars().count();
     for (r, _) in d.clean_comments() {

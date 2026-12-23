@@ -3,6 +3,7 @@
   "+ Add a service ▾": "+ Dienst hinzufügen ▾",
   "+ first chapter": "+ erstes Kapitel",
   "+ new chapter": "+ neues Kapitel",
+  "+ new comment": "+ neuer Kommentar",
   "+ new file": "+ neue Datei",
   "+ new note": "+ neue Notiz",
   "+ new project…": "+ neues Projekt …",
@@ -1249,6 +1250,7 @@
   ],
   "A cut's text can't have a comment": "Der Text eines Schnipsels kann keinen Kommentar haben",
   "Add Comment": "Kommentar hinzufügen",
+  "Add Comment to the Page": "Kommentar zur Seite hinzufügen",
   "Click to edit · right-click for more": "Klicken zum Bearbeiten · Rechtsklick für mehr",
   "Comment": "Kommentar",
   "Comment deleted · {undo} brings it back": "Kommentar gelöscht · {undo} holt ihn zurück",
@@ -1264,7 +1266,7 @@
   "Edit Comment": "Kommentar bearbeiten",
   "Kept as a comment · {undo} takes it back": "Als Kommentar behalten · {undo} nimmt es zurück",
   "My comments": "Meine Kommentare",
-  "Notes about the text wait here, each on its words. Select some and press {comment}.": "Hier warten Notizen zum Text, jede bei ihren Wörtern. Wörter auswählen und {comment} drücken.",
+  "Notes about the text wait here. Select some words and press {comment}, or write one about the whole page.": "Hier warten Notizen zum Text. Wörter auswählen und {comment} drücken oder eine zur ganzen Seite schreiben.",
   "Select some text to comment on it": "Text auswählen, um ihn zu kommentieren",
   "Show in Comments": "In Kommentaren zeigen",
   "There are no comments on this page": "Auf dieser Seite gibt es keine Kommentare",
@@ -1476,5 +1478,6 @@
   "Settle {n} on": [
     "An {n} Stelle festlegen auf",
     "An {n} Stellen festlegen auf"
-  ]
+  ],
+  "page#a comment's chip": "Seite"
 }

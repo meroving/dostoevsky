@@ -2072,6 +2072,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::ai_alternatives))
             .on_action(cx.listener(Self::toggle_lab))
             .on_action(cx.listener(Self::add_comment))
+            .on_action(cx.listener(Self::add_page_comment))
             .on_action(cx.listener(Self::delete_comment))
             .on_action(cx.listener(Self::delete_page_comments))
             .on_action(cx.listener(Self::next_mark))

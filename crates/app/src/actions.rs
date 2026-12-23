@@ -119,6 +119,7 @@ actions!(
         NextMark,
         PrevMark,
         AddComment,
+        AddPageComment,
         DeleteComment,
         DeleteAllComments,
     ]
@@ -405,6 +406,7 @@ fn mac_bindings() -> Vec<(&'static str, Option<&'static str>, Box<dyn Action>)> 
         ("enter", Some("Export"), Box::new(Confirm) as Box<dyn Action>),
         ("cmd-shift-k", None, Box::new(ShowShortcuts) as Box<dyn Action>),
         ("alt-cmd-m", None, Box::new(AddComment) as Box<dyn Action>),
+        ("shift-alt-cmd-m", None, Box::new(AddPageComment) as Box<dyn Action>),
         ("cmd-backspace", Some("TextView && Comment"), Box::new(DeleteComment) as Box<dyn Action>),
         // While the alternatives panel is open these win over the text's ⌥↑ / ⌥↓.
         ("alt-up", Some("Workspace && sidebar"), Box::new(SidebarPrevGroup) as Box<dyn Action>),
@@ -534,6 +536,7 @@ pub fn shortcut_groups() -> Vec<ShortcutGroup> {
             tr!("Comments"),
             vec![
                 (tr!("Add Comment"), Box::new(AddComment) as Box<dyn Action>),
+                (tr!("Add Comment to the Page"), Box::new(AddPageComment)),
                 (tr!("Delete Comment"), Box::new(DeleteComment)),
             ],
         ),
@@ -834,6 +837,7 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
             MenuItem::action(tr!("Use the Selected Cut"), InsertOverflowNote),
             MenuItem::separator(),
             MenuItem::action(tr!("Add Comment"), AddComment),
+            MenuItem::action(tr!("Add Comment to the Page"), AddPageComment),
             MenuItem::action(tr!("Delete All Comments on This Page…"), DeleteAllComments),
         ];
         if cfg!(target_os = "macos") {

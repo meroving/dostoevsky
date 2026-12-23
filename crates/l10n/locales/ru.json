@@ -3,6 +3,7 @@
   "+ Add a service ▾": "+ Добавить сервис ▾",
   "+ first chapter": "+ первая глава",
   "+ new chapter": "+ новая глава",
+  "+ new comment": "+ новый комментарий",
   "+ new file": "+ новый файл",
   "+ new note": "+ новая заметка",
   "+ new project…": "+ новый проект…",
@@ -1336,6 +1337,7 @@
   ],
   "A cut's text can't have a comment": "У текста вырезки не может быть комментария",
   "Add Comment": "Добавить комментарий",
+  "Add Comment to the Page": "Добавить комментарий к странице",
   "Click to edit · right-click for more": "Щёлкните, чтобы изменить · правый щелчок — ещё",
   "Comment": "Комментарий",
   "Comment deleted · {undo} brings it back": "Комментарий удалён · {undo} вернёт",
@@ -1352,7 +1354,7 @@
   "Edit Comment": "Изменить комментарий",
   "Kept as a comment · {undo} takes it back": "Оставлено комментарием · {undo} отменит",
   "My comments": "Мои комментарии",
-  "Notes about the text wait here, each on its words. Select some and press {comment}.": "Здесь ждут заметки о тексте, каждая — у своих слов. Выделите слова и нажмите {comment}.",
+  "Notes about the text wait here. Select some words and press {comment}, or write one about the whole page.": "Здесь ждут заметки о тексте. Выделите слова и нажмите {comment} или напишите заметку обо всей странице.",
   "Select some text to comment on it": "Выделите текст, чтобы прокомментировать его",
   "Show in Comments": "Показать в комментариях",
   "There are no comments on this page": "На этой странице нет комментариев",
@@ -1573,5 +1575,6 @@
     "Выбрать в {n} месте",
     "Выбрать в {n} местах",
     "Выбрать в {n} местах"
-  ]
+  ],
+  "page#a comment's chip": "страница"
 }

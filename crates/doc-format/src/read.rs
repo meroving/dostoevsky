@@ -122,6 +122,7 @@ fn parse_inner(file: &str, extra: &[ExternalCut], plant: Option<&str>, split: bo
         layer: DEFAULT_LAYER,
         stashes: Vec::new(),
         comments: Vec::new(),
+        free_comments: Vec::new(),
         plant: plant.map(String::from),
     };
     for line in &lines {
@@ -355,6 +356,8 @@ struct Reader {
     layer: bool,
     stashes: Vec<StashRecord>,
     comments: Vec<CommentRecord>,
+    /// `page-comment` records (FILE-FORMAT §4.7a), in file order.
+    free_comments: Vec<TreeComment>,
     /// Set when a chapter is read with its project cuts: stash records naming it are its own.
     plant: Option<String>,
 }
@@ -404,6 +407,7 @@ enum Detached {
 
 const GHOST_FIELDS: &[&str] = &["kind", "at", "parent", "pvariant"];
 const COMMENT_FIELDS: &[&str] = &["kind", "at", "text", "created", "author", "parent", "pvariant"];
+const PAGE_COMMENT_FIELDS: &[&str] = &["kind", "text", "created", "author"];
 const STASH_FIELDS: &[&str] = &["kind", "note", "quote", "from", "paragraph", "trace", "batch", "version", "space"];
 
 fn unknown_fields(o: &Fields, known: &[&str]) -> Fields {
@@ -485,6 +489,15 @@ impl Reader {
                     pvariant: o.get("pvariant").and_then(Value::as_u64).map(|n| n as usize),
                     raw: v.clone(),
                 });
+            }
+            "page-comment" => {
+                let s = |k: &str| o.get(k).and_then(Value::as_str).map(String::from);
+                let comment = TreeComment { id: 0, text: s("text").unwrap_or_default(), created: s("created"), author: s("author") };
+                let extra = unknown_fields(&o, PAGE_COMMENT_FIELDS);
+                if !extra.is_empty() {
+                    self.kept.page_comment_fields.insert(comment.text.clone(), extra);
+                }
+                self.free_comments.push(comment);
             }
             "stash" => {
                 let quote = o.get("quote").and_then(Value::as_str).map(String::from);
@@ -791,6 +804,7 @@ impl Reader {
         DocTree {
             page,
             notes: out_notes,
+            free_comments: std::mem::take(&mut self.free_comments),
         }
     }
 

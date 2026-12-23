@@ -1228,7 +1228,8 @@ impl TextView {
             // Marks show in writing as in editing.
             let marks = m.doc.traces().into_iter().filter(|t| !t.shown).map(|t| (t.id, t.range.start, t.paragraph)).collect();
             self.marks = Rc::new(marks);
-            self.comments = Rc::new(if m.layer { m.doc.comments() } else { Vec::new() });
+            // Comments on the page as a whole first: their notes go at the top of the margin.
+            self.comments = Rc::new(if m.layer { m.doc.free_comments().into_iter().chain(m.doc.comments()).collect() } else { Vec::new() });
             self.note_list_edit(&old, &old_styles, &old_ghosts, since, cx);
         }
         self.index_version = v;
@@ -3471,6 +3472,11 @@ impl TextView {
         }
     }
 
+    /// The page's first line, where the notes of comments on the page go, is in sight.
+    pub fn near_top(&self) -> bool {
+        self.scroll_y <= px(120.)
+    }
+
     pub fn reveal(&mut self, c: usize, cx: &mut Context<Self>) {
         self.move_to(c, cx);
         self.autoscroll = true;
@@ -4700,7 +4706,7 @@ impl Element for PageElement {
                 }
             }
 
-            for k in comments.iter() {
+            for k in comments.iter().filter(|k| !k.free) {
                 let alpha = if comment_lit.contains(&k.id) { 0.24 } else { 0.10 };
                 for r in layout.rects(k.range.clone(), false) {
                     window.paint_quad(fill(r, ca(theme::comment(), alpha)).corner_radii(px(2.)));
@@ -4867,7 +4873,8 @@ impl Element for PageElement {
             let mut notes: Vec<(Pixels, &CommentInfo)> = comments
                 .iter()
                 .filter_map(|k| {
-                    let top = layout.rects(k.range.clone(), false).into_iter().next().map(|r| r.top()).or_else(|| layout.point_for(k.range.start).map(|p| p.y))?;
+                    // A comment on the page as a whole sits level with the first line.
+                    let top = if k.free { layout.point_for(0).map(|p| p.y)? } else { layout.rects(k.range.clone(), false).into_iter().next().map(|r| r.top()).or_else(|| layout.point_for(k.range.start).map(|p| p.y))? };
                     Some((top, k))
                 })
                 .collect();
@@ -4889,7 +4896,9 @@ impl Element for PageElement {
             if room >= px(110.) {
                 let w = room.min(px(210.));
                 let mut last_bottom = px(f32::MIN);
-                for (first_top, mk, k) in stack {
+                let last_free = stack.iter().rposition(|(_, _, k)| k.is_some_and(|k| k.free));
+                let n_stack = stack.len();
+                for (si, (first_top, mk, k)) in stack.into_iter().enumerate() {
                     if let Some(k) = k {
                         // The note being written is a field the window draws here; its room stays.
                         let lit = comment_lit.contains(&k.id);
@@ -4904,7 +4913,14 @@ impl Element for PageElement {
                         });
                         let top = first_top.max(last_bottom + px(6.));
                         let n = lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum::<usize>().max(1);
-                        window.paint_quad(fill(Bounds::new(point(note_x - px(9.), top + px(1.)), size(px(2.), line_h * n as f32 - px(2.))), ca(theme::comment(), if lit { 0.9 } else { 0.42 })));
+                        if k.free {
+                            // No words to rule beside it: a small ring, as in ticks.
+                            let d = px(7.);
+                            let ring = Bounds::new(point(note_x - px(12.), top + (line_h - d) / 2.), size(d, d));
+                            window.paint_quad(outline(ring, ca(theme::comment(), if lit { 1. } else { 0.6 }), BorderStyle::Solid).corner_radii(d / 2.));
+                        } else {
+                            window.paint_quad(fill(Bounds::new(point(note_x - px(9.), top + px(1.)), size(px(2.), line_h * n as f32 - px(2.))), ca(theme::comment(), if lit { 0.9 } else { 0.42 })));
+                        }
                         let mut y = top;
                         for l in lines {
                             let rows = l.wrap_boundaries().len() + 1;
@@ -4916,6 +4932,16 @@ impl Element for PageElement {
                         let y = y.max(top + line_h);
                         comment_rects.borrow_mut().push((k.id, Bounds::from_corners(point(note_x - px(10.), top), point(note_x + w, y)), false));
                         last_bottom = y;
+                        if last_free == Some(si) && si + 1 < n_stack {
+                            // A dotted line between the comments on the page and the notes on words.
+                            let dy = y + px(5.);
+                            let mut x = note_x - px(12.);
+                            while x + px(2.) <= note_x + w {
+                                window.paint_quad(fill(Bounds::new(point(x, dy), size(px(2.), px(1.))), ca(theme::comment(), 0.28)));
+                                x += px(4.);
+                            }
+                            last_bottom = dy + px(4.);
+                        }
                         continue;
                     }
                     let Some(mk) = mk else { continue };
@@ -4944,13 +4970,33 @@ impl Element for PageElement {
                 let x0 = layout.origin.x + layout.column_width + px(14.);
                 let h = (lh * 0.66).min(px(20.));
                 let mut prev: Option<(Pixels, Pixels)> = None;
+                let free_lit = notes.iter().any(|(_, k)| k.free && comment_lit.contains(&k.id));
                 for (top, k) in &notes {
+                    let lit = comment_lit.contains(&k.id);
+                    if k.free {
+                        // Comments on the page as a whole: one small ring by the first line, for all
+                        // of them (its peek lists them; the first one's id stands for the ring).
+                        // They come first in `notes` (level with the first line, sorted stably).
+                        if notes.first().map(|(_, j)| j.id) != Some(k.id) {
+                            continue;
+                        }
+                        let lit = free_lit;
+                        let d = px(9.);
+                        let x = x0 - px(3.);
+                        prev = Some((*top, x + px(7.)));
+                        let b = Bounds::new(point(x, *top + (lh - d) / 2.), size(d, d));
+                        if lit {
+                            window.paint_quad(fill(b, ca(theme::comment(), 0.25)).corner_radii(d / 2.));
+                        }
+                        window.paint_quad(outline(b, ca(theme::comment(), if lit { 1. } else { 0.7 }), BorderStyle::Solid).corner_radii(d / 2.));
+                        comment_rects.borrow_mut().push((k.id, b, true));
+                        continue;
+                    }
                     let x = match prev {
                         Some((t, x)) if (t - *top).abs() < px(1.) => x + px(6.),
                         _ => x0,
                     };
                     prev = Some((*top, x));
-                    let lit = comment_lit.contains(&k.id);
                     let b = Bounds::new(point(x, *top + (lh - h) / 2.), size(px(2.), h));
                     window.paint_quad(fill(b, ca(theme::comment(), if lit { 1. } else { 0.6 })).corner_radii(px(1.)));
                     comment_rects.borrow_mut().push((k.id, b, true));

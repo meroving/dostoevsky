@@ -3,6 +3,7 @@
   "+ Add a service ▾": "+ Ajouter un service ▾",
   "+ first chapter": "+ premier chapitre",
   "+ new chapter": "+ nouveau chapitre",
+  "+ new comment": "+ nouveau commentaire",
   "+ new file": "+ nouveau fichier",
   "+ new note": "+ nouvelle note",
   "+ new project…": "+ nouveau projet…",
@@ -1249,6 +1250,7 @@
   ],
   "A cut's text can't have a comment": "Le texte d’une chute ne peut pas avoir de commentaire",
   "Add Comment": "Ajouter un commentaire",
+  "Add Comment to the Page": "Ajouter un commentaire à la page",
   "Click to edit · right-click for more": "Cliquer pour modifier · clic droit pour plus",
   "Comment": "Commentaire",
   "Comment deleted · {undo} brings it back": "Commentaire supprimé · {undo} le rétablit",
@@ -1264,7 +1266,7 @@
   "Edit Comment": "Modifier le commentaire",
   "Kept as a comment · {undo} takes it back": "Gardé en commentaire · {undo} l’annule",
   "My comments": "Mes commentaires",
-  "Notes about the text wait here, each on its words. Select some and press {comment}.": "Les notes sur le texte attendent ici, chacune sur ses mots. Sélectionnez-en et appuyez sur {comment}.",
+  "Notes about the text wait here. Select some words and press {comment}, or write one about the whole page.": "Les notes sur le texte attendent ici. Sélectionnez des mots et appuyez sur {comment}, ou écrivez-en une sur toute la page.",
   "Select some text to comment on it": "Sélectionnez du texte pour le commenter",
   "Show in Comments": "Afficher dans Commentaires",
   "There are no comments on this page": "Il n’y a aucun commentaire sur cette page",
@@ -1476,5 +1478,6 @@
   "Settle {n} on": [
     "Adopter à {n} endroit",
     "Adopter aux {n} endroits"
-  ]
+  ],
+  "page#a comment's chip": "page"
 }
