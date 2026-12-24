@@ -95,7 +95,7 @@ macro_rules! note {
 }
 
 /// Oldest first.
-pub static NOTES: &[Note] = &[note!("1.2.0"), note!("1.3.0"), note!("1.3.1"), note!("1.4.0")];
+pub static NOTES: &[Note] = &[note!("1.2.0"), note!("1.3.0"), note!("1.3.1"), note!("1.3.2")];
 
 /// `- ` starts a line, `[mac]`, `[windows]` or `[linux]` after it keeps the line to that system and
 /// `[appstore]` to the App Store build; anything else in the file is ignored.

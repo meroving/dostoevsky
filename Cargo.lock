@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "ai"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "base64 0.23.1",
  "english",
@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "doc-format"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "doc-model",
  "l10n",
@@ -1748,7 +1748,7 @@ dependencies = [
 
 [[package]]
 name = "doc-model"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "english",
  "proptest",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "dostoevsky"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "ai",
  "arboard",
@@ -1921,7 +1921,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "english"
-version = "1.3.1"
+version = "1.3.2"
 
 [[package]]
 name = "enum-iterator"
@@ -2090,7 +2090,7 @@ dependencies = [
 
 [[package]]
 name = "export"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "crc32fast",
  "english",
@@ -4648,7 +4648,7 @@ dependencies = [
 
 [[package]]
 name = "l10n"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "rustc-hash 2.1.5",
  "serde_json",
@@ -5931,7 +5931,7 @@ dependencies = [
 
 [[package]]
 name = "pdf"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "export",
  "miniz_oxide 0.9.1",
@@ -6393,7 +6393,7 @@ dependencies = [
 
 [[package]]
 name = "prose"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "english",
  "rust-stemmers",
@@ -8501,7 +8501,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "update"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.4",
