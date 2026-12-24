@@ -34,6 +34,7 @@ fn ed_4_spelling_in_editing_mode_only() {
 #[test]
 fn ed_4_the_word_being_typed_is_left_alone() {
     let mut ui = ui("Most of the friction.\n");
+    ui.set_prefs(|p| p.correct_typos = false); // autocorrect has its own tests
     ui.caret_at(ui.find(".").start);
     ui.type_text(" wrds");
     assert!(ui.misspelled().is_empty(), "still typing it");

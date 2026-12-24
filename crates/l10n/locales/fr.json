@@ -3,7 +3,6 @@
   "+ Add a service ▾": "+ Ajouter un service ▾",
   "+ first chapter": "+ premier chapitre",
   "+ new chapter": "+ nouveau chapitre",
-  "+ new comment": "+ nouveau commentaire",
   "+ new file": "+ nouveau fichier",
   "+ new note": "+ nouvelle note",
   "+ new project…": "+ nouveau projet…",
@@ -1250,7 +1249,6 @@
   ],
   "A cut's text can't have a comment": "Le texte d’une chute ne peut pas avoir de commentaire",
   "Add Comment": "Ajouter un commentaire",
-  "Add Comment to the Page": "Ajouter un commentaire à la page",
   "Click to edit · right-click for more": "Cliquer pour modifier · clic droit pour plus",
   "Comment": "Commentaire",
   "Comment deleted · {undo} brings it back": "Commentaire supprimé · {undo} le rétablit",
@@ -1266,11 +1264,15 @@
   "Edit Comment": "Modifier le commentaire",
   "Kept as a comment · {undo} takes it back": "Gardé en commentaire · {undo} l’annule",
   "My comments": "Mes commentaires",
-  "Notes about the text wait here. Select some words and press {comment}, or write one about the whole page.": "Les notes sur le texte attendent ici. Sélectionnez des mots et appuyez sur {comment}, ou écrivez-en une sur toute la page.",
+  "Notes about the text wait here, each on its words. Select some and press {comment}.": "Les notes sur le texte attendent ici, chacune sur ses mots. Sélectionnez-en et appuyez sur {comment}.",
   "Select some text to comment on it": "Sélectionnez du texte pour le commenter",
   "Show in Comments": "Afficher dans Commentaires",
   "There are no comments on this page": "Il n’y a aucun commentaire sur cette page",
   "Your comment": "Votre commentaire",
+  "dropped {n} comment whose text is gone": [
+    "{n} commentaire écarté, son texte a disparu",
+    "{n} commentaires écartés, leur texte a disparu"
+  ],
   "{n} comment": [
     "{n} commentaire",
     "{n} commentaires"
@@ -1458,27 +1460,30 @@
   "Dostoevsky can’t start": "Dostoevsky ne peut pas démarrer",
   "Dostoevsky couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "Dostoevsky n’a pas pu ouvrir sa fenêtre : la carte graphique de cet ordinateur n’a pas voulu la dessiner. Mettre à jour le pilote graphique peut aider, ou redémarrer l’ordinateur.",
   "The details are in {file}.": "Les détails sont dans {file}.",
-  "Written two ways": "Écrit de deux façons",
-  "commonest": "le plus courant",
-  "no-break space": "espace insécable",
-  "space": "espace",
-  "no space": "sans espace",
-  "{form} {n}× in the book": "{form} {n}× dans le livre",
-  "{form} {n}× in the journal": "{form} {n}× dans le journal",
-  "{form} {n}× in the folder": "{form} {n}× dans le dossier",
-  "{form} {n}× in the text": "{form} {n}× dans le texte",
-  "{n} written two ways": [
-    "{n} écrit de deux façons",
-    "{n} écrits de deux façons"
-  ],
-  "Settle {n} on": [
-    "Adopter à {n} endroit",
-    "Adopter aux {n} endroits"
-  ],
-  "page#a comment's chip": "page",
-  "kept {n} comment whose text is gone as a comment on the page": [
-    "{n} commentaire dont le texte a disparu gardé comme commentaire sur la page",
-    "{n} commentaires dont le texte a disparu gardés comme commentaires sur la page"
-  ],
-  "“{quote}” — {text}": "« {quote} » — {text}"
+  "Memo Settings": "Réglages de Memo",
+  "About Memo": "À propos de Memo",
+  "Allow Memo to make projects in this folder. It asks only once.": "Autorisez Memo à créer des projets dans ce dossier. La question n’est posée qu’une fois.",
+  "Allow Memo to open “{name}”. It asks only once.": "Autorisez Memo à ouvrir « {name} ». La question n’est posée qu’une fois.",
+  "Memo needs your permission to open it here.": "Memo a besoin de votre autorisation pour l’ouvrir ici.",
+  "Allow Memo to open this folder as a project.": "Autorisez Memo à ouvrir ce dossier comme projet.",
+  "Memo is connected to OpenRouter. You can close this tab.": "Memo est connecté à OpenRouter. Vous pouvez fermer cet onglet.",
+  "Hide Memo": "Masquer Memo",
+  "Memo Support": "Assistance Memo",
+  "Add Memo to your apps": "Ajoutez Memo à vos applications",
+  "Couldn't add Memo to your apps": "Impossible d’ajouter Memo à vos applications",
+  "OpenRouter didn't authorize Memo. You can close this tab.": "OpenRouter n’a pas autorisé Memo. Vous pouvez fermer cet onglet.",
+  "Quit Memo": "Quitter Memo",
+  "Reloaded: the file changed outside Memo": "Rechargé : le fichier a changé hors de Memo",
+  "These alternatives couldn't find their text after the file changed outside Memo. Select the text they belong to and press Attach, or copy or discard them. They are kept in the file until you do.": "Ces variantes n’ont pas retrouvé leur texte après une modification du fichier hors de Memo. Sélectionnez le texte auquel elles appartiennent et cliquez sur Rattacher, ou bien copiez-les ou écartez-les. Elles restent dans le fichier d’ici là.",
+  "This file was saved by a newer Memo (format v{v}). Its alternatives are kept but not shown.": "Ce fichier a été enregistré par une version plus récente de Memo (format v{v}). Ses variantes sont conservées mais pas affichées.",
+  "To answer, Memo sends {service} the passage you asked about, the text around it and the document’s title. {service} handles it under its own privacy policy; Memo itself receives nothing.": "Pour répondre, Memo envoie à {service} le passage concerné, le texte qui l’entoure et le titre du document. {service} le traite selon sa propre politique de confidentialité ; Memo lui-même ne reçoit rien.",
+  "Welcome to Memo": "Bienvenue dans Memo",
+  "Memo {version} is available": "Memo {version} est disponible",
+  "Memo {version} is the newest version.": "Memo {version} est la version la plus récente.",
+  "Couldn't move Memo to Applications.": "Impossible de déplacer Memo dans Applications.",
+  "Memo {version} is ready": "Memo {version} est prêt",
+  "Downloading Memo {version}… {percent}%": "Téléchargement de Memo {version}… {percent} %",
+  "Move Memo to Applications to keep it up to date": "Déplacez Memo dans Applications pour qu’il reste à jour",
+  "Memo can’t start": "Memo ne peut pas démarrer",
+  "Memo couldn’t open its window: this computer’s graphics wouldn’t draw it. Updating the graphics driver may help, or restarting the computer.": "Memo n’a pas pu ouvrir sa fenêtre : la carte graphique de cet ordinateur n’a pas voulu la dessiner. Mettre à jour le pilote graphique peut aider, ou redémarrer l’ordinateur."
 }

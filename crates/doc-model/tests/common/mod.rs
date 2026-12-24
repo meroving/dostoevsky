@@ -30,7 +30,6 @@ pub enum Op {
     Comment { a: u16, b: u16, text: String },
     EditComment { c: u16, text: String },
     DeleteComment { c: u16 },
-    FreeComment { text: String },
     Undo,
     Redo,
     Break,
@@ -73,8 +72,7 @@ pub fn op_strategy_with(text: BoxedStrategy<String>) -> BoxedStrategy<Op> {
         1 => (p(), p(), any::<bool>(), any::<bool>()).prop_map(|(c, at, block, copy)| Op::MoveCut { c, at, block, copy }),
         1 => (any::<bool>(), any::<bool>()).prop_map(|(editing, mark)| Op::Present { editing, mark }),
         2 => (p(), p(), text.clone()).prop_map(|(a, b, text)| Op::Comment { a, b, text }),
-        1 => (p(), text.clone()).prop_map(|(c, text)| Op::EditComment { c, text }),
-        1 => text.prop_map(|text| Op::FreeComment { text }),
+        1 => (p(), text).prop_map(|(c, text)| Op::EditComment { c, text }),
         1 => p().prop_map(|c| Op::DeleteComment { c }),
         1 => Just(Op::Undo),
         1 => Just(Op::Redo),
@@ -99,7 +97,7 @@ pub fn pick_cut(d: &Document, c: u16) -> Option<CutId> {
 }
 
 pub fn pick_comment(d: &Document, c: u16) -> Option<CommentId> {
-    let ids: Vec<CommentId> = d.comments().into_iter().chain(d.free_comments()).map(|c| c.id).collect();
+    let ids: Vec<CommentId> = d.comments().into_iter().map(|c| c.id).collect();
     (!ids.is_empty()).then(|| ids[c as usize % ids.len()])
 }
 
@@ -237,9 +235,6 @@ pub fn apply_loose(d: &mut Document, op: &Op) {
             if let Some(id) = pick_comment(d, *c) {
                 let _ = d.delete_comment(id);
             }
-        }
-        Op::FreeComment { text } => {
-            d.add_free_comment(text, Some("2026-12-24T10:00:00Z".into()));
         }
         Op::Undo => {
             d.undo();

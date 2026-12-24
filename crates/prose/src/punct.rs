@@ -30,7 +30,7 @@ fn word_char(c: char) -> bool {
 }
 
 /// Code spans and addresses on a line, as char ranges in it.
-pub(crate) fn skipped(line: &[char]) -> Vec<Range<usize>> {
+fn skipped(line: &[char]) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut open: Option<usize> = None;
     for (i, &c) in line.iter().enumerate() {

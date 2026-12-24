@@ -111,7 +111,6 @@ fn write(doc: &Document, layer: bool, kept: &Preserved) -> Out {
         trail_taken: trail + 1,
     };
     w.container(&tree.page, &body_chars, Area::Body, None);
-    w.free_comments(&tree.free_comments);
     let has_records = !w.records.is_empty();
     for n in &tree.notes {
         w.note(n, &body_chars);
@@ -358,25 +357,6 @@ impl Writer<'_> {
             extend_new(&mut r, extra);
         }
         self.push(key, Value::Object(r));
-    }
-
-    /// After every anchored record, in the order written (FILE-FORMAT §4.7a).
-    fn free_comments(&mut self, comments: &[TreeComment]) {
-        for (i, c) in comments.iter().enumerate() {
-            let mut r = Fields::new();
-            r.insert("kind".into(), json!("page-comment"));
-            r.insert("text".into(), json!(c.text));
-            if let Some(t) = &c.created {
-                r.insert("created".into(), json!(t));
-            }
-            if let Some(a) = &c.author {
-                r.insert("author".into(), json!(a));
-            }
-            if let Some(extra) = self.kept.page_comment_fields.get(&c.text) {
-                extend_new(&mut r, extra);
-            }
-            self.push(Key { section: 3, index: 0, offset: 0, seq: i }, Value::Object(r));
-        }
     }
 
     /// Numbered as note 0.

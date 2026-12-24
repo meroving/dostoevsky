@@ -1584,30 +1584,6 @@ fn translate_offers_each_paragraph_with_the_translation_showing() {
     assert_eq!(ui.groups().len(), 2, "one ⌘Z");
 }
 
-/// A model that stops after the first paragraphs is asked again for the rest.
-#[test]
-fn translate_asks_again_for_the_paragraphs_a_reply_left_out() {
-    let first = json_reply(serde_json::json!({"paragraphs": [{"n": 1, "text": "Guardar las palabras"}]}));
-    let rest = json_reply(serde_json::json!({"paragraphs": [
-        {"n": 1, "text": "Gran parte de la fricción al escribir viene de elegir demasiado pronto. Eliges la palabra y las demás candidatas desaparecen en silencio."},
-        {"n": 2, "text": "Es, en cierto modo, una calle de sentido único."}
-    ]}));
-    let f = fake(vec![first, rest]);
-    let mut ui = Ui::open(DOC);
-    use_fake(&mut ui, &f.base);
-    open_review(&mut ui);
-    ui.click_id("lab-translate-row");
-    ui.click_id(("lab-lang", 0usize));
-    ui.keys("enter");
-    assert!(ui.wait_for(5., |ui| !lab_running(ui)));
-    let reqs = f.requests.lock().unwrap().clone();
-    assert_eq!(reqs.len(), 2, "one more ask, for the two left out");
-    assert!(reqs[1].contains("[1] Most of the friction") && reqs[1].contains("[2] It is, in a way") && !reqs[1].contains("[3]"), "{}", reqs[1]);
-    assert!(reqs[1].contains("Guardar las palabras"), "the translation so far, for its words");
-    assert_eq!(ui.groups().len(), 3, "every paragraph translated: {}", ui.text());
-    assert!(ui.text().ends_with("Es, en cierto modo, una calle de sentido único.\n"), "{}", ui.text());
-}
-
 /// dsky-vvw.15: ⋯ lists every language; the one picked becomes the first chip, lit.
 #[test]
 fn translate_picks_any_language_from_the_list() {
@@ -1656,60 +1632,6 @@ fn fix_mistakes_without_a_model() {
     assert!(ui.read(|ws, _| ws.lab.made.as_ref().is_some_and(|m| m.fixed == 3)), "the rows to settle on");
     ui.keys("cmd-z");
     assert_eq!(ui.text(), doc, "one undo step");
-}
-
-/// dsky-down.4 (mockup consistency B): with no model Fix mistakes lists a word written with ё and
-/// with е as one row, settled on the text's usual form with ↩ or left as written with ⌫.
-#[test]
-fn fix_mistakes_settles_a_word_written_two_ways() {
-    let doc = "Он ещё здесь и ещё ждёт. Ещё рано, сказал он. Еще бы, еще бы.\n";
-    let words = "он ещё еще здесь и ждёт рано сказал бы";
-    let mut ui = Ui::open(doc);
-    ui.use_dictionary(words);
-    ui.keys("alt-cmd-l");
-    ui.keys("1");
-    assert_eq!(ui.text(), "Он ещё здесь и ещё ждёт. Ещё рано, сказал он. Ещё бы, ещё бы.\n", "the usual form shows");
-    assert_eq!(ui.groups().len(), 2, "a word group a place");
-    let pairs = ui.read(|ws, _| ws.lab.made.as_ref().map(|m| m.pairs.iter().map(|p| (p.groups.len(), p.label.usual.clone(), p.label.written.clone(), p.label.note.clone())).collect::<Vec<_>>()));
-    assert_eq!(pairs, Some(vec![(2, "ещё".to_string(), "еще".to_string(), "ещё 3× in the text".to_string())]), "one row for both places");
-    assert!(ui.has_element("review-twice") && !ui.has_element("review-changes"), "its own section");
-    assert_eq!(ui.element("pair-settle").label(), Some("ещё"));
-    assert_eq!(ui.element("pair-mine").label(), Some("еще"));
-    assert!(ui.has_element(("review-place", 1usize)), "the other place under the first");
-    ui.win.update(|ws, w, cx| w.focus(&ws.lab.focus, cx));
-    ui.keys("enter");
-    assert!(ui.groups().is_empty(), "↩ settles both places");
-    assert_eq!(ui.text(), "Он ещё здесь и ещё ждёт. Ещё рано, сказал он. Ещё бы, ещё бы.\n");
-    ui.undo();
-    assert_eq!(ui.groups().len(), 2, "one ⌘Z");
-
-    let mut ui = Ui::open(doc);
-    ui.use_dictionary(words);
-    ui.keys("alt-cmd-l");
-    ui.keys("1");
-    ui.win.update(|ws, w, cx| w.focus(&ws.lab.focus, cx));
-    ui.keys("backspace");
-    assert!(ui.groups().is_empty(), "⌫ settles both on what was written");
-    assert_eq!(ui.text(), doc);
-}
-
-/// dsky-down.4: in a book the other chapters count too, read off the main thread: here ё and е
-/// are one each, the book has е three times.
-#[test]
-fn fix_mistakes_counts_the_whole_book() {
-    let d = crate::ui_tests::TempDir::new("twice-book");
-    d.file("01-one.md", "# Один\n\nЕщё рано, сказал он. Еще бы.\n");
-    d.file("02-two.md", "# Два\n\nОн еще здесь и еще ждёт.\n");
-    let settings = crate::project::Settings { kind: crate::project::Kind::Book, notes: None, title: None, author: None, date: None, language: None, look: Default::default() };
-    crate::project::write_settings(&d.0, &settings).unwrap();
-    let mut ui = crate::ui_tests::Ui::open_folder(&d.0);
-    ui.use_dictionary("один два ещё еще рано сказал он бы здесь и ждёт");
-    ui.keys("alt-cmd-l");
-    ui.keys("1");
-    assert!(ui.wait_for(5., |ui| ui.groups().len() == 1), "{}", ui.text());
-    assert!(ui.text().contains("Еще рано"), "the book's form: {}", ui.text());
-    let note = ui.read(|ws, _| ws.lab.made.as_ref().and_then(|m| m.pairs.first().map(|p| p.label.note.clone())));
-    assert_eq!(note.as_deref(), Some("еще 3× in the book"));
 }
 
 /// dsky-55uo.3: with no model Fix mistakes fixes spacing too, and Hard to read marks a comma splice.

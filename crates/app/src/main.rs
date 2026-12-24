@@ -14,6 +14,7 @@ mod about;
 mod access;
 mod actions;
 mod as_you_type;
+mod autocorrect;
 mod ai_prefs;
 mod assist;
 mod bookmarks;
@@ -38,6 +39,7 @@ mod hunspell;
 mod hyphen;
 mod ideas;
 #[cfg(not(target_os = "macos"))]
+mod inkpad;
 mod instance;
 mod keymap;
 mod lab;
@@ -52,6 +54,7 @@ mod panel_foot;
 mod panels;
 mod pdf;
 mod platform;
+mod predict;
 mod prefs;
 mod project;
 mod project_sheets;
@@ -134,7 +137,7 @@ fn window_options(cx: &App) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Dostoevsky".into()),
+            title: Some("Memo".into()),
             appears_transparent: true,
             // 14 px buttons, so 36 px high with this margin: centred on the header's line.
             traffic_light_position: Some(point(px(14.), px(11.))),
@@ -703,7 +706,7 @@ fn main() {
     // `dostoevsky --version`: what a staged AppImage is asked before it replaces the running one
     // (crates/update linux.rs), answered before anything else starts.
     if std::env::args_os().skip(1).eq(["--version"]) {
-        println!("Dostoevsky {}", env!("CARGO_PKG_VERSION"));
+        println!("Memo {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     // `dostoevsky --apply-update …`: the helper installing an update once the app has quit.
@@ -763,7 +766,9 @@ fn main() {
         sound::Sounds::init(cx);
         // Saves still on the writer thread finish before the process goes.
         cx.on_app_quit(|_| async { files::wait_for_writes(None) }).detach();
+        cx.on_app_quit(|_| async { crate::inkpad::save_learned() }).detach();
 
+        crate::inkpad::load_in_background();
         memory::Memory::load(cx);
         let keymap_errors = keymap::apply(cx);
         for e in &keymap_errors {

@@ -780,6 +780,12 @@ impl Workspace {
         self.open_find_in(Scope::Project, false, window, cx);
     }
 
+    /// The header's Autocorrect switch: the same setting as Preferences' "Correct typos".
+    pub(crate) fn toggle_autocorrect(&mut self, cx: &mut Context<Self>) {
+        crate::sheets::set_prefs(cx, |p| p.correct_typos = !p.correct_typos);
+        cx.notify();
+    }
+
     pub(crate) fn toggle_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.is_some() {
             self.on_find_close(window, cx);
@@ -882,9 +888,8 @@ impl Workspace {
             None => {
                 // Not a place with matches: the first after it in reading order.
                 let order = bar.read(cx).order.clone();
-                let index: rustc_hash::FxHashMap<&Place, usize> = order.iter().enumerate().map(|(i, p)| (p, i)).collect();
-                let at = index.get(&here).copied().unwrap_or(0);
-                let after = |p: &Place| index.get(p).copied().unwrap_or(0);
+                let at = order.iter().position(|p| *p == here).unwrap_or(0);
+                let after = |p: &Place| order.iter().position(|q| q == p).unwrap_or(0);
                 if forward {
                     counts.iter().find(|(p, _)| after(p) > at).unwrap_or(&counts[0]).0.clone()
                 } else {
@@ -1014,9 +1019,6 @@ impl Workspace {
         let (q, o) = (bar.read(cx).query_text(cx), bar.read(cx).opts);
         if q.is_empty() && !o.open_tasks {
             bar.update(cx, |b, cx| {
-                // A search still running is stale now: it neither finishes nor lands.
-                b.run += 1;
-                b.newest.store(b.run, std::sync::atomic::Ordering::Relaxed);
                 b.files.clear();
                 b.order.clear();
                 b.searching = false;
@@ -1057,13 +1059,12 @@ impl Workspace {
             }
         }
         let order: Vec<Place> = jobs.iter().map(|j| j.place.clone()).collect();
-        let (run, newest) = bar.update(cx, |b, _| {
+        let run = bar.update(cx, |b, _| {
             b.run += 1;
-            b.newest.store(b.run, std::sync::atomic::Ordering::Relaxed);
             b.searching = true;
-            (b.run, b.newest.clone())
+            b.run
         });
-        let work = cx.background_spawn(async move { find::search_jobs(jobs, &q, &o, &|| newest.load(std::sync::atomic::Ordering::Relaxed) != run) });
+        let work = cx.background_spawn(async move { find::search_jobs(jobs, &q, &o) });
         cx.spawn(async move |this, cx| {
             let files = work.await;
             let _ = this.update(cx, |this, cx| {
@@ -1531,7 +1532,7 @@ pub fn title_room(w: f32, edges: HeaderEdges) -> f32 {
 }
 
 pub fn counter_room(w: f32, edges: HeaderEdges) -> f32 {
-    room_before_find(w, edges) - if find_button_fits(w, edges) { FIND_BUTTON } else { 0. }
+    room_before_find(w, edges) - if find_button_fits(w, edges) { FIND_BUTTON } else { 0. } - if autocorrect_fits(w, edges) { AUTOCORRECT_BUTTON + RIGHT_GAP } else { 0. }
 }
 
 fn room_before_find(w: f32, edges: HeaderEdges) -> f32 {
@@ -1548,8 +1549,16 @@ const FIND_W: f32 = 520.;
 const FIND_BUTTON: f32 = ICON_BUTTON_W + RIGHT_GAP;
 
 pub fn count_right(w: f32, edges: HeaderEdges) -> f32 {
-    edges.right() + OVERFLOW_BUTTON_W + COUNTER_GAP - 12. + if find_button_fits(w, edges) { FIND_BUTTON } else { 0. }
+    edges.right() + OVERFLOW_BUTTON_W + COUNTER_GAP - 12. + if find_button_fits(w, edges) { FIND_BUTTON } else { 0. } + if autocorrect_fits(w, edges) { AUTOCORRECT_BUTTON + RIGHT_GAP } else { 0. }
 }
+
+/// The Autocorrect switch in the header, before the find button; it gives way in a narrow window
+/// the same way the find button does.
+pub fn autocorrect_fits(w: f32, edges: HeaderEdges) -> bool {
+    room_before_find(w, edges) - FIND_BUTTON - AUTOCORRECT_BUTTON - RIGHT_GAP >= 12. * COUNTER_SIZE * 0.6
+}
+
+const AUTOCORRECT_BUTTON: f32 = 92.;
 
 const HEADER_FADE: f32 = 78.;
 /// On a see-through window the page stops this far above the bottom edge: the fades can't hide
@@ -1927,6 +1936,8 @@ impl Render for Workspace {
         let drawer_open = self.side_open(Side::Right, cx);
         let find_open = self.find.is_some();
         let find_button = find_button_fits(window_w, edges);
+        let autocorrect = autocorrect_fits(window_w, edges);
+        let autocorrect_on = self.page.read(cx).prefs(cx).correct_typos;
         let left_open = self.side_open(Side::Left, cx);
         let (left_label, left_key) = self.side_button_label(Side::Left, cx);
         let (right_label, right_key) = self.side_button_label(Side::Right, cx);
@@ -2072,7 +2083,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::ai_alternatives))
             .on_action(cx.listener(Self::toggle_lab))
             .on_action(cx.listener(Self::add_comment))
-            .on_action(cx.listener(Self::add_page_comment))
             .on_action(cx.listener(Self::delete_comment))
             .on_action(cx.listener(Self::delete_page_comments))
             .on_action(cx.listener(Self::next_mark))
@@ -2436,6 +2446,24 @@ impl Render for Workspace {
                                         .aria_toggled(toggled(self.count_open))
                                         .test_support(),
                                 )
+                                .when(autocorrect, |d| {
+                                    d.child(
+                                        icon_button(
+                                            "autocorrect-button",
+                                            div()
+                                                .px(px(6.))
+                                                .text_size(px(12.))
+                                                .text_color(if autocorrect_on { c(theme::accent()) } else { c(theme::muted()) })
+                                                .child(tr!("Autocorrect")),
+                                            autocorrect_on,
+                                        )
+                                        .w_auto()
+                                        .aria_label(tr!("Autocorrect"))
+                                        .aria_toggled(toggled(autocorrect_on))
+                                        .on_click(cx.listener(|this, _, _, cx| this.toggle_autocorrect(cx)))
+                                        .test_support(),
+                                    )
+                                })
                                 .when(find_button, |d| {
                                     d.child(
                                         icon_button("find-button", icon("find-button", "chrome/find.svg", 18., 18., find_open), find_open)

@@ -7,8 +7,8 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../../packaging/windows/dostoevsky.ico")
-            .set("ProductName", "Dostoevsky")
-            .set("FileDescription", "Dostoevsky")
+            .set("ProductName", "Memo")
+            .set("FileDescription", "Memo")
             .set("LegalCopyright", "Copyright 2026 Dmitry Eibozhenko and the Dostoevsky contributors");
         res.compile().expect("the .exe's icon and version");
     }

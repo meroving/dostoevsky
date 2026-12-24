@@ -105,10 +105,8 @@ impl Pass {
                  buried subjects or tangled order. Sentences over {LONG_SENTENCE} words are counted separately: don't list a sentence only for its length. \
                  Only clear cases. For each, quote the whole sentence exactly and say in one short line what makes it hard."
             ),
-            Pass::Tone => "Find words or short phrases that don't fit the tone of the rest of the text (too formal, too casual, jargon, cliché), \
-                 and phrases that say the same thing twice, where one word already carries another's meaning (\"return back\", \"free gift\", \"PIN number\"). \
-                 Only clear cases: a repetition kept for emphasis, a set expression, or a character's own way of talking in dialogue is not one. \
-                 Quote just the word or phrase exactly as written and say in one short line why it jars."
+            Pass::Tone => "Find words or short phrases that don't fit the tone of the rest of the text (too formal, too casual, jargon, cliché). \
+                 Only clear cases. Quote just the word or phrase exactly as written and say in one short line why it jars."
                 .into(),
         }
     }

@@ -172,45 +172,11 @@ pub struct Made {
     pub current: usize,
     /// A translation's language, and how many paragraphs were in it already.
     pub to: Option<(&'static Language, usize)>,
-    /// Fix mistakes: things written two ways (dsky-down.4), each its places' groups, which are
-    /// among the fixes; a pair is one row and is settled as one.
-    pub pairs: Vec<Pair>,
-}
-
-/// One thing the text writes two ways: the groups that put its places right.
-#[derive(Clone, Debug)]
-pub struct Pair {
-    pub groups: Vec<GroupId>,
-    pub label: PairLabel,
 }
 
 impl Made {
     pub(crate) fn note_for(&self, g: GroupId) -> Option<&str> {
         self.notes.iter().find(|(id, _)| *id == g).map(|(_, n)| n.as_str())
-    }
-
-    /// The pair `g` puts a place right in.
-    pub(crate) fn pair_of(&self, g: GroupId) -> Option<usize> {
-        self.pairs.iter().position(|p| p.groups.contains(&g))
-    }
-
-    /// The groups that aren't a pair's.
-    pub(crate) fn changes(&self) -> Vec<GroupId> {
-        self.groups.iter().copied().filter(|g| self.pair_of(*g).is_none()).collect()
-    }
-
-    /// Rows still to deal with: a pair is one.
-    pub(crate) fn open(&self) -> usize {
-        self.groups.len() - self.pairs.iter().map(|p| p.groups.len()).sum::<usize>() + self.pairs.len()
-    }
-
-    /// Pairs keep only groups still listed.
-    fn prune(&mut self) {
-        let groups = &self.groups;
-        self.pairs.retain_mut(|p| {
-            p.groups.retain(|g| groups.contains(g));
-            !p.groups.is_empty()
-        });
     }
 }
 
@@ -293,8 +259,6 @@ pub struct Decided {
     pub diff: Option<(String, String)>,
     /// In the list of marks (else of changes).
     pub mark: bool,
-    /// A pair's places (else 0): it's listed with the things written two ways.
-    pub places: usize,
     pub outcome: Outcome,
 }
 
@@ -315,7 +279,7 @@ impl Parked {
 }
 
 fn open_count(marks: Option<&Marks>, made: Option<&Made>, trim: Option<&Trim>) -> usize {
-    marks.map_or(0, |m| m.items.len()) + made.map_or(0, Made::open) + trim.map_or(0, |t| t.showing().len())
+    marks.map_or(0, |m| m.items.len()) + made.map_or(0, |t| t.groups.len()) + trim.map_or(0, |t| t.showing().len())
 }
 
 pub struct Running {
@@ -473,28 +437,6 @@ impl Lab {
     pub fn at_mark(&self) -> bool {
         self.marks.is_some() && (self.on_marks || self.made.is_none())
     }
-
-    /// Where ↑↓ go from `at` (as `seq` counts): a pair is one row, so its other places are
-    /// stepped over and a pair is landed on at its first.
-    pub fn step_target(&self, at: usize, d: isize) -> usize {
-        let n = self.seq().1;
-        if n == 0 {
-            return 0;
-        }
-        let pair_at = |i: usize| self.made.as_ref().and_then(|t| t.groups.get(i).and_then(|g| t.pair_of(*g)));
-        let here = pair_at(at);
-        let mut to = at;
-        for _ in 0..n {
-            to = (to as isize + d).rem_euclid(n as isize) as usize;
-            if here.is_none() || pair_at(to) != here {
-                break;
-            }
-        }
-        match (pair_at(to), &self.made) {
-            (Some(p), Some(t)) => t.pairs[p].groups.first().and_then(|g| t.groups.iter().position(|x| x == g)).unwrap_or(to),
-            _ => to,
-        }
-    }
 }
 
 pub const MENU_ROWS: usize = Pass::ALL.len() + 2;
@@ -635,117 +577,6 @@ pub(crate) fn spacing_fixes(text: &str, sentences: &[ai::segment::Sentence]) -> 
         .collect()
 }
 
-/// The language a pass reads its sentences in, as `spacing_fixes` does.
-pub(crate) fn pass_lang(text: &str, sentences: &[ai::segment::Sentence]) -> prose::Lang {
-    let (Some(first), Some(last)) = (sentences.first(), sentences.last()) else { return prose::Lang::En };
-    let body: String = text.chars().skip(first.range.start).take(last.range.end - first.range.start).collect();
-    prose::detect(&body).or_else(|| prose::detect(text)).unwrap_or(prose::Lang::En)
-}
-
-/// What the text is part of, for "in the book".
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Whole {
-    Book,
-    Journal,
-    Folder,
-    /// No project: the document alone.
-    Text,
-}
-
-/// Another chapter of the project, to count off the UI thread: its words if it's open, else
-/// its file.
-pub(crate) enum Chapter {
-    Text(String),
-    File(std::path::PathBuf),
-}
-
-/// How the other chapters write things (dsky-down.4); off the UI thread.
-pub(crate) fn tally_chapters(chapters: Vec<Chapter>, lang: prose::Lang) -> prose::Tally {
-    let mut t = prose::Tally::default();
-    for c in chapters {
-        let text = match c {
-            Chapter::Text(s) => s,
-            Chapter::File(p) => match std::fs::read_to_string(&p) {
-                Ok(s) => crate::format::load(&s).doc.text(),
-                Err(_) => continue,
-            },
-        };
-        t.add(&prose::Tally::of(&text, lang));
-    }
-    t
-}
-
-/// What a pair's row says: the usual form and the one written (its buttons), and how often the
-/// usual one is used.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PairLabel {
-    pub usual: String,
-    pub written: String,
-    pub note: String,
-}
-
-/// One place written another way than the rest: its fix, and the pair it settles with.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Twice {
-    pub range: Range<usize>,
-    pub fix: String,
-    pub pair: usize,
-}
-
-/// A form as a button says it: marks spaced apart, a dash without its spaces, a space by name.
-fn form_label(kind: prose::InconsistencyKind, form: &str) -> String {
-    use prose::InconsistencyKind as K;
-    match kind {
-        K::Quotes => form.chars().map(String::from).collect::<Vec<_>>().join(" "),
-        K::Dash => form.trim().to_string(),
-        K::FrenchSpace => match form {
-            "\u{a0}" | "\u{202f}" => tr!("no-break space").to_string(),
-            " " => tr!("space").to_string(),
-            _ => tr!("no space").to_string(),
-        },
-        _ => form.to_string(),
-    }
-}
-
-/// Fix mistakes, things written two ways (dsky-down.4): the places in the pass's sentences whose
-/// form isn't the commonest in the text and `others` (the project's other chapters), grouped in
-/// pairs. A name counts only if the spell checker doesn't know it (Maria isn't a misspelt Marfa).
-pub(crate) fn twice_fixes(text: &str, sentences: &[ai::segment::Sentence], lang: prose::Lang, others: &prose::Tally, whole: Whole, misspelled: impl Fn(&str) -> bool) -> (Vec<Twice>, Vec<PairLabel>) {
-    let (Some(first), Some(last)) = (sentences.first(), sentences.last()) else { return (Vec::new(), Vec::new()) };
-    let mut book = prose::Tally::of(text, lang);
-    book.add(others);
-    let chars: Vec<char> = text.chars().collect();
-    let mut keys: Vec<(prose::InconsistencyKind, String, String)> = Vec::new();
-    let mut labels: Vec<PairLabel> = Vec::new();
-    let mut out = Vec::new();
-    for f in prose::consistency(text, lang, first.range.start..last.range.end, &book) {
-        let word: String = chars.get(f.range.clone()).map(|c| c.iter().collect()).unwrap_or_default();
-        if f.kind == prose::InconsistencyKind::Name && !misspelled(&word) {
-            continue;
-        }
-        let key = (f.kind, f.written.clone(), f.usual.clone());
-        let pair = keys.iter().position(|k| *k == key).unwrap_or_else(|| {
-            let (usual, written) = match f.kind {
-                // A name's forms are words: the first place's, ending and all.
-                prose::InconsistencyKind::Name => (f.fix.clone(), word.clone()),
-                k => (form_label(k, &f.usual), form_label(k, &f.written)),
-            };
-            let (form, n) = (usual.clone(), f.majority);
-            let note = match whole {
-                Whole::Book => tr!("{form} {n}× in the book", form = form, n = n),
-                Whole::Journal => tr!("{form} {n}× in the journal", form = form, n = n),
-                Whole::Folder => tr!("{form} {n}× in the folder", form = form, n = n),
-                Whole::Text => tr!("{form} {n}× in the text", form = form, n = n),
-            };
-            keys.push(key);
-            labels.push(PairLabel { usual, written, note });
-            keys.len() - 1
-        });
-        out.push(Twice { range: f.range, fix: f.fix, pair });
-    }
-    (out, labels)
-}
-
 /// `marks` and the spacing fixes that don't touch any of them.
 pub(crate) fn with_spacing(mut marks: Vec<ai::lab::Mark>, spacing: Vec<ai::lab::Mark>) -> Vec<ai::lab::Mark> {
     let clear: Vec<ai::lab::Mark> = spacing.into_iter().filter(|s| !marks.iter().any(|m| m.range.start < s.range.end && s.range.start < m.range.end)).collect();
@@ -824,7 +655,6 @@ fn follow(marks: &mut Option<Marks>, made: &mut Option<Made>, trim: &mut Option<
         let fixes: Vec<GroupId> = ty.groups[..ty.fixed].to_vec();
         ty.groups.retain(|g| doc.group(*g).is_some());
         ty.fixed = fixes.iter().filter(|g| ty.groups.contains(g)).count();
-        ty.prune();
         if ty.groups.len() != before && ty.groups.is_empty() && marks.is_some() {
             *on_marks = true;
         }
@@ -837,9 +667,8 @@ fn follow(marks: &mut Option<Marks>, made: &mut Option<Made>, trim: &mut Option<
 }
 
 enum Reply {
-    /// The reply, and Fix mistakes' count of how the other chapters write things.
-    Pass(Pass, Result<String, AiError>, prose::Tally),
-    Translate(Vec<Result<ai::translate::Translated, AiError>>),
+    Pass(Pass, Result<String, AiError>),
+    Translate(Vec<Result<String, AiError>>),
     Trim(Result<String, AiError>),
     Alts(Vec<Result<String, AiError>>),
 }
@@ -1032,27 +861,7 @@ impl Workspace {
             Some(Err(e)) => return self.lab_failed(e, ServiceKind::OpenRouter, cx),
             None if pass == Pass::Mistakes => {
                 let marks = spelling_fixes(&text, &sentences, |t| crate::spell::Spelling::misspelled(cx, t), |w| crate::spell::Spelling::guesses(cx, w));
-                let marks = with_spacing(marks, spacing_fixes(&text, &sentences));
-                let (chapters, whole) = self.book_chapters(cx);
-                let lang = pass_lang(&text, &sentences);
-                if chapters.is_empty() {
-                    let twice = self.twice(&text, &sentences, lang, &prose::Tally::default(), whole, cx);
-                    return self.apply_mistakes(marks, twice, &text, cx);
-                }
-                // The other chapters are read off the UI thread; it takes a moment.
-                let work = cx.background_spawn(async move { tally_chapters(chapters, lang) });
-                let row = pass_row(pass);
-                cx.spawn(async move |this, cx| {
-                    let others = work.await;
-                    let _ = this.update(cx, |this, cx| {
-                        if this.lab.active == Some(row) && this.lab.running.is_none() && this.lab.made.is_none() && this.lab.marks.is_none() {
-                            let twice = this.twice(&text, &sentences, lang, &others, whole, cx);
-                            this.apply_mistakes(marks, twice, &text, cx);
-                        }
-                    });
-                })
-                .detach();
-                return;
+                return self.apply_mistakes(with_spacing(marks, spacing_fixes(&text, &sentences)), &text, cx);
             }
             None => return self.local_pass(pass, &text, &sentences, cx),
         };
@@ -1064,25 +873,16 @@ impl Workspace {
         let found = self.found_on_mac(pass, &text, &sentences, cx);
         let beside = !found.is_empty() && self.show_marks(pass, found, &text, cx);
         let req = ai::lab::request(pass, &m.model, title.as_deref(), &sentences);
-        // The model's fixes, the spacing it missed, and what the book writes two ways.
+        // The model's fixes, and the spacing it missed.
         let spacing = if pass == Pass::Mistakes { spacing_fixes(&text, &sentences) } else { Vec::new() };
-        let (chapters, whole) = if pass == Pass::Mistakes { self.book_chapters(cx) } else { (Vec::new(), Whole::Text) };
-        let lang = pass_lang(&text, &sentences);
-        let job = move |cancel: &AtomicBool| {
-            let reply = ai::client::chat(&ep, &req, cancel);
-            Reply::Pass(pass, reply, tally_chapters(chapters, lang))
-        };
-        self.start_lab_request(pass.working_label(), crate::assist::model_label(&m, cx), cx, job, move |this, reply, cx| {
-            let Reply::Pass(pass, r, others) = reply else { return };
+        self.start_lab_request(pass.working_label(), crate::assist::model_label(&m, cx), cx, move |cancel| Reply::Pass(pass, ai::client::chat(&ep, &req, cancel)), move |this, reply, cx| {
+            let Reply::Pass(pass, r) = reply else { return };
             let kind = this.lab_kind(cx);
             match r.and_then(|reply| {
                 let chars: Vec<char> = text.chars().collect();
                 ai::lab::parse(pass, &reply, &sentences, &chars)
             }) {
-                Ok(marks) if pass == Pass::Mistakes => {
-                    let twice = this.twice(&text, &sentences, lang, &others, whole, cx);
-                    this.apply_mistakes(with_spacing(marks, spacing), twice, &text, cx);
-                }
+                Ok(marks) if pass == Pass::Mistakes => this.apply_mistakes(with_spacing(marks, spacing), &text, cx),
                 Ok(marks) if pass != Pass::Mistakes && this.lab.marks.is_some() => this.join_marks(marks, &text, cx),
                 Ok(marks) => {
                     this.show_marks(pass, marks, &text, cx);
@@ -1183,15 +983,14 @@ impl Workspace {
             (!s.is_empty()).then_some(s)
         };
         let parts = ai::translate::parts(&units, ai::translate::PART_WORDS);
-        // Each part with the paragraph ahead of it.
-        let asks: Vec<(Option<String>, Vec<ai::translate::Unit>)> = parts
+        let reqs: Vec<ai::ChatRequest> = parts
             .iter()
             .map(|p| {
                 let before = if p.start > 0 { Some(units[p.start - 1].text.clone()) } else { ahead(units[0].range.start) };
-                (before, units[p.clone()].to_vec())
+                ai::translate::request(&m.model, to, title.as_deref(), before.as_deref(), &units[p.clone()])
             })
             .collect();
-        let model = m.model.clone();
+        let sizes: Vec<usize> = parts.iter().map(|p| p.len()).collect();
         let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = done.clone();
         let total = units.len();
@@ -1200,16 +999,16 @@ impl Workspace {
             crate::assist::model_label(&m, cx),
             cx,
             move |cancel| {
-                let mut out: Vec<Result<ai::translate::Translated, AiError>> = Vec::new();
-                for batch in asks.chunks(TRANSLATE_AT_ONCE) {
-                    let replies: Vec<Result<ai::translate::Translated, AiError>> = std::thread::scope(|s| {
+                let mut out: Vec<Result<String, AiError>> = Vec::new();
+                for batch in reqs.iter().zip(&sizes).collect::<Vec<_>>().chunks(TRANSLATE_AT_ONCE) {
+                    let replies: Vec<Result<String, AiError>> = std::thread::scope(|s| {
                         let hs: Vec<_> = batch
                             .iter()
-                            .map(|(before, units)| {
-                                let (counter, ep, model, title) = (&counter, &ep, &model, &title);
+                            .map(|(r, n)| {
+                                let (counter, ep) = (&counter, &ep);
                                 s.spawn(move || {
-                                    let reply = ai::translate::part(model, to, title.as_deref(), before.as_deref(), units, |r| ai::client::chat(ep, r, cancel));
-                                    counter.fetch_add(units.len(), Ordering::Relaxed);
+                                    let reply = ai::client::chat(ep, r, cancel);
+                                    counter.fetch_add(**n, Ordering::Relaxed);
                                     reply
                                 })
                             })
@@ -1233,22 +1032,14 @@ impl Workspace {
         }
     }
 
-    fn apply_translations(
-        &mut self,
-        to: &'static Language,
-        then: &[char],
-        units: Vec<ai::translate::Unit>,
-        parts: Vec<Range<usize>>,
-        replies: Vec<Result<ai::translate::Translated, AiError>>,
-        cx: &mut Context<Self>,
-    ) {
+    fn apply_translations(&mut self, to: &'static Language, then: &[char], units: Vec<ai::translate::Unit>, parts: Vec<Range<usize>>, replies: Vec<Result<String, AiError>>, cx: &mut Context<Self>) {
         let kind = self.lab_kind(cx);
         let now = self.lab_text_now(cx);
         let mut failed: Option<AiError> = None;
         let mut same = 0;
         let mut found: Vec<(usize, String)> = Vec::new();
         for (part, reply) in parts.iter().zip(replies) {
-            match reply {
+            match reply.and_then(|r| ai::translate::parse(&r, &units[part.clone()])) {
                 Ok(t) => {
                     same += t.same;
                     found.extend(t.done.into_iter().map(|(i, text)| (part.start + i, text)));
@@ -1289,7 +1080,7 @@ impl Workspace {
         }
         self.enter_editing(cx);
         let n = ids.len();
-        self.lab.made = Some(Made { pass: None, groups: ids, fixed: 0, notes: Vec::new(), current: 0, to: Some((to, same)), pairs: Vec::new() });
+        self.lab.made = Some(Made { pass: None, groups: ids, fixed: 0, notes: Vec::new(), current: 0, to: Some((to, same)) });
         self.lab.on_marks = false;
         if n + same < units.len() {
             let total = units.len();
@@ -1325,35 +1116,6 @@ impl Workspace {
             return self.flash_status(pass.nothing_label(), cx);
         }
         self.show_marks(pass, found, text, cx);
-    }
-
-    /// The project's other chapters, when the page is one of them, and what the project is.
-    fn book_chapters(&self, cx: &App) -> (Vec<Chapter>, Whole) {
-        let Some(p) = self.project.as_ref() else { return (Vec::new(), Whole::Text) };
-        let here = self.model.read(cx).path.clone();
-        let chapters: Vec<&crate::project::Entry> = p.tree.main.iter().flat_map(|g| g.entries.iter()).collect();
-        if !chapters.iter().any(|e| Some(&e.path) == here.as_ref()) {
-            return (Vec::new(), Whole::Text);
-        }
-        let whole = match p.tree.kind {
-            crate::project::Kind::Book => Whole::Book,
-            crate::project::Kind::Journal => Whole::Journal,
-            crate::project::Kind::Folder => Whole::Folder,
-        };
-        let others = chapters
-            .into_iter()
-            .filter(|e| Some(&e.path) != here.as_ref())
-            .map(|e| match p.parked.get(&e.path) {
-                Some(k) => Chapter::Text(k.model.doc.text()),
-                None => Chapter::File(e.path.clone()),
-            })
-            .collect();
-        (others, whole)
-    }
-
-    /// `twice_fixes` with the spell checker's word on names.
-    fn twice(&self, text: &str, sentences: &[ai::segment::Sentence], lang: prose::Lang, others: &prose::Tally, whole: Whole, cx: &App) -> (Vec<Twice>, Vec<PairLabel>) {
-        twice_fixes(text, sentences, lang, others, whole, |w| !crate::spell::Spelling::misspelled(cx, w).is_empty())
     }
 
     fn lab_kind(&self, cx: &App) -> ServiceKind {
@@ -1468,7 +1230,7 @@ impl Workspace {
         self.sync_lab(cx);
     }
 
-    fn apply_mistakes(&mut self, marks: Vec<ai::lab::Mark>, twice: (Vec<Twice>, Vec<PairLabel>), text: &str, cx: &mut Context<Self>) {
+    fn apply_mistakes(&mut self, marks: Vec<ai::lab::Mark>, text: &str, cx: &mut Context<Self>) {
         // The text may have changed while the pass ran: fix only words still there.
         let then: Vec<char> = text.chars().collect();
         let now = self.lab_text_now(cx);
@@ -1476,40 +1238,12 @@ impl Workspace {
         let anchored: Vec<(Range<usize>, String, String)> =
             fixes.iter().filter_map(|m| Some((Self::reanchor(&then, &now, &m.range)?.0, m.fix.clone()?, m.note.clone()))).collect();
         let rebuild = Self::anchored(rebuild, text, &now);
-        // Places written two ways that no other fix touches: (range now, what was there, the fix, its pair).
-        let (twice, labels) = twice;
-        let twice: Vec<(Range<usize>, String, String, usize)> = twice
-            .into_iter()
-            .filter(|t| !fixes.iter().any(|m| m.range.start < t.range.end && t.range.start < m.range.end))
-            .filter_map(|t| {
-                let (r, was) = Self::reanchor(&then, &now, &t.range)?;
-                Some((r, was, t.fix, t.pair))
-            })
-            .collect();
-        if anchored.is_empty() && rebuild.is_empty() && twice.is_empty() {
+        if anchored.is_empty() && rebuild.is_empty() {
             self.flash_status(Pass::Mistakes.nothing_label(), cx);
             return;
         }
-        let mut pairs: Vec<(Range<usize>, String)> = anchored.iter().map(|(r, f, _)| (r.clone(), f.clone())).collect();
-        pairs.extend(twice.iter().map(|(r, _, f, _)| (r.clone(), f.clone())));
-        let made_ids = if pairs.is_empty() { Vec::new() } else { self.model.update(cx, |m, cx| m.edit(cx, |d| d.fix_words(&pairs))).unwrap_or_default() };
-        // Each new group is a pair's place if its words and fix are one's: the changes first, in
-        // page order, then each pair's places together.
-        let doc = &self.model.read(cx).doc;
-        let pair_of = |g: &GroupId| {
-            let info = doc.group(*g)?;
-            let (was, fix) = (&info.variants.first()?.text, &info.variants.get(1)?.text);
-            twice.iter().find(|(_, w, f, _)| w == was && f == fix).map(|t| t.3)
-        };
-        let mut ids: Vec<GroupId> = made_ids.iter().filter(|g| pair_of(g).is_none()).copied().collect();
-        let mut made_pairs: Vec<Pair> = Vec::new();
-        for (p, label) in labels.into_iter().enumerate() {
-            let groups: Vec<GroupId> = made_ids.iter().filter(|g| pair_of(g) == Some(p)).copied().collect();
-            if !groups.is_empty() {
-                ids.extend(groups.iter().copied());
-                made_pairs.push(Pair { groups, label });
-            }
-        }
+        let pairs: Vec<(Range<usize>, String)> = anchored.iter().map(|(r, f, _)| (r.clone(), f.clone())).collect();
+        let ids = if pairs.is_empty() { Vec::new() } else { self.model.update(cx, |m, cx| m.edit(cx, |d| d.fix_words(&pairs))).unwrap_or_default() };
         if ids.is_empty() && rebuild.is_empty() {
             self.flash_status(tr!("The fixes overlap other alternatives; nothing was changed"), cx);
             return;
@@ -1518,10 +1252,6 @@ impl Workspace {
         let notes: Vec<(GroupId, String)> = ids
             .iter()
             .filter_map(|g| {
-                // A place written two ways carries its pair's note on the page.
-                if let Some(p) = made_pairs.iter().find(|p| p.groups.contains(g)) {
-                    return Some((*g, p.label.note.clone()));
-                }
                 let info = self.model.read(cx).doc.group(*g)?;
                 let fix = info.variants.get(1)?.text.clone();
                 // The note names the mistake ("spelling"); the row draws the change itself.
@@ -1531,7 +1261,7 @@ impl Workspace {
             .collect();
         let fixed = ids.len();
         if !ids.is_empty() {
-            self.lab.made = Some(Made { pass: Some(Pass::Mistakes), groups: ids, fixed, notes, current: 0, to: None, pairs: made_pairs });
+            self.lab.made = Some(Made { pass: Some(Pass::Mistakes), groups: ids, fixed, notes, current: 0, to: None });
         }
         if !rebuild.is_empty() {
             self.lab.marks = Some(Marks { pass: Pass::Mistakes, items: rebuild, current: 0 });
@@ -1574,7 +1304,7 @@ impl Workspace {
         if n == 0 {
             return;
         }
-        self.lab_go_to(self.lab.step_target(at, d), cx);
+        self.lab_go_to((at as isize + d).rem_euclid(n as isize) as usize, cx);
     }
 
     /// `to` counts the groups first, then the marks, as `Lab::seq`.
@@ -1621,7 +1351,7 @@ impl Workspace {
         let Some(m) = &mut self.lab.marks else { return };
         if m.current < m.items.len() {
             let k = m.items.remove(m.current);
-            self.lab.decided.push(Decided { at: k.range.start, label: k.quote.trim().to_string(), diff: None, mark: true, places: 0, outcome });
+            self.lab.decided.push(Decided { at: k.range.start, label: k.quote.trim().to_string(), diff: None, mark: true, outcome });
         }
         if m.items.is_empty() {
             self.lab.marks = None;
@@ -1638,7 +1368,7 @@ impl Workspace {
     pub(crate) fn dismiss_all(&mut self, cx: &mut Context<Self>) {
         let Some(m) = self.lab.marks.take() else { return };
         for k in m.items {
-            self.lab.decided.push(Decided { at: k.range.start, label: k.quote.trim().to_string(), diff: None, mark: true, places: 0, outcome: Outcome::Dismissed });
+            self.lab.decided.push(Decided { at: k.range.start, label: k.quote.trim().to_string(), diff: None, mark: true, outcome: Outcome::Dismissed });
         }
         self.lab.on_marks = false;
         self.lab_tidy(cx);
@@ -1666,44 +1396,10 @@ impl Workspace {
 
     /// Every open group settles: on its original (`mine`) or on what it shows.
     pub(crate) fn settle_all(&mut self, mine: bool, cx: &mut Context<Self>) {
-        let Some(ids) = self.lab.made.as_ref().map(Made::changes) else { return };
+        let Some(ids) = self.lab.made.as_ref().map(|t| t.groups.clone()) else { return };
         self.decide_groups(&ids, mine.then_some(0), false, cx);
         let _ = self.model.update(cx, |m, cx| m.edit(cx, |d| if mine { d.settle_to(&ids, 0) } else { d.settle_many(&ids) }));
         self.lab_tidy(cx);
-    }
-
-    /// A pair's places (or every pair's) settle together: on the text's usual form, or on what's
-    /// written (`mine`). One undo step.
-    pub(crate) fn settle_pairs(&mut self, which: Option<usize>, mine: bool, cx: &mut Context<Self>) {
-        let Some(made) = &self.lab.made else { return };
-        let pairs: Vec<usize> = which.map_or_else(|| (0..made.pairs.len()).collect(), |p| vec![p]).into_iter().filter(|&p| p < made.pairs.len()).collect();
-        let ids: Vec<GroupId> = pairs.iter().flat_map(|&p| made.pairs[p].groups.clone()).collect();
-        if ids.is_empty() {
-            return;
-        }
-        let doc = &self.model.read(cx).doc;
-        let mut decided = Vec::new();
-        for &p in &pairs {
-            let pair = &made.pairs[p];
-            let Some(&g) = pair.groups.first() else { continue };
-            let (Some(info), Some(r)) = (doc.group(g), doc.group_range(g)) else { continue };
-            let was = info.variants[0].text.clone();
-            let to = info.variants.get(1).map_or(String::new(), |v| v.text.clone());
-            let label = format!("{was} → {to}");
-            decided.push(Decided { at: r.start, label, diff: Some((was, to)), mark: false, places: pair.groups.len(), outcome: if mine { Outcome::Mine } else { Outcome::Settled } });
-        }
-        self.lab.decided.extend(decided);
-        let _ = self.model.update(cx, |m, cx| m.edit(cx, |d| d.settle_to(&ids, if mine { 0 } else { 1 })));
-        self.lab_tidy(cx);
-    }
-
-    /// The pair the current row is, if it's one.
-    pub(crate) fn current_pair(&self) -> Option<usize> {
-        if self.lab.at_mark() {
-            return None;
-        }
-        let made = self.lab.made.as_ref()?;
-        made.pair_of(*made.groups.get(made.current)?)
     }
 
     /// Groups leave the list with their alternatives, the AI's choice showing; `ids` that can't
@@ -1718,7 +1414,6 @@ impl Workspace {
         let fixes: Vec<GroupId> = ty.groups[..ty.fixed].to_vec();
         ty.groups.retain(|g| !ids.contains(g));
         ty.fixed = fixes.iter().filter(|g| ty.groups.contains(g)).count();
-        ty.prune();
         if ty.groups.is_empty() {
             self.lab.made = None;
             self.lab.on_marks = self.lab.marks.is_some();
@@ -1739,10 +1434,6 @@ impl Workspace {
         let Some(i) = made.groups.iter().position(|x| *x == g) else { return false };
         if i >= made.fixed {
             return true;
-        }
-        // A mark's or a letter's other form beside it is noise, as a typo's is.
-        if made.pair_of(g).is_some() {
-            return false;
         }
         let doc = &self.model.read(cx).doc;
         let (Some(info), Some(range)) = (doc.group(g), doc.group_range(g)) else { return false };
@@ -1775,7 +1466,7 @@ impl Workspace {
             } else {
                 Outcome::Settled
             };
-            out.push(Decided { at: r.start, label, diff, mark: false, places: 0, outcome });
+            out.push(Decided { at: r.start, label, diff, mark: false, outcome });
         }
         self.lab.decided.extend(out);
     }
@@ -1991,7 +1682,7 @@ impl Workspace {
                 t.groups.extend(ids);
                 t.notes.extend(notes);
             }
-            _ => self.lab.made = Some(Made { pass: Some(pass), groups: ids, fixed: 0, notes, current: 0, to: None, pairs: Vec::new() }),
+            _ => self.lab.made = Some(Made { pass: Some(pass), groups: ids, fixed: 0, notes, current: 0, to: None }),
         }
         if n < asked.len() {
             let total = asked.len();

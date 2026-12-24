@@ -85,7 +85,6 @@ fn page(nodes: Vec<TreeNode>) -> DocTree {
     DocTree {
         page: nodes,
         notes: vec![],
-        free_comments: vec![],
     }
 }
 

@@ -68,7 +68,7 @@ fn about_version_click_copies_it() {
     ui.click("about-version");
     let copied = ui.app.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
     assert_eq!(copied, about::version_details());
-    assert!(copied.starts_with("Dostoevsky "), "{copied}");
+    assert!(copied.starts_with("Memo "), "{copied}");
     assert!(ui.win.read(|a, _| a.copied));
     ui.app.advance_clock(Duration::from_millis(1600));
     ui.draw();

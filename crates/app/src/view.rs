@@ -966,6 +966,8 @@ pub struct TextView {
     /// take it back alone and leave that spot alone afterwards.
     last_fix: Option<LastFix>,
     declined_fix: Option<usize>,
+    /// Where Tab last took a grey suggestion, as (document version, caret): the next word follows it (inkpad.rs).
+    ghost_hint: Option<(u64, usize)>,
     pending_tidy: Option<PendingTidy>,
     /// Edits near numbered lists since the action began (`renumber_lists`).
     list_edits: Vec<ListEdit>,
@@ -1080,6 +1082,7 @@ impl TextView {
             last_typing: None,
             last_fix: None,
             declined_fix: None,
+            ghost_hint: None,
             pending_tidy: None,
             list_edits: Vec::new(),
             renumbering: false,
@@ -1228,8 +1231,7 @@ impl TextView {
             // Marks show in writing as in editing.
             let marks = m.doc.traces().into_iter().filter(|t| !t.shown).map(|t| (t.id, t.range.start, t.paragraph)).collect();
             self.marks = Rc::new(marks);
-            // Comments on the page as a whole first: their notes go at the top of the margin.
-            self.comments = Rc::new(if m.layer { m.doc.free_comments().into_iter().chain(m.doc.comments()).collect() } else { Vec::new() });
+            self.comments = Rc::new(if m.layer { m.doc.comments() } else { Vec::new() });
             self.note_list_edit(&old, &old_styles, &old_ghosts, since, cx);
         }
         self.index_version = v;
@@ -1537,6 +1539,9 @@ impl TextView {
         if self.replace(range, &text, cx) {
             if let Some(c) = typed {
                 self.as_you_type(c, cx);
+                if c == ' ' || c == '\n' || ".,!?;:)".contains(c) {
+                    self.learn_ended_word(self.sel.end.saturating_sub(1), cx);
+                }
             }
         }
     }
@@ -1594,11 +1599,104 @@ impl TextView {
         if fixes.iter().any(|f| f.range.start < range.end && range.start < f.range.end) || self.uses_elsewhere(&word, range.start) {
             return None;
         }
-        let fixed = crate::spell::Spelling::correction(cx, &word, Some(input.lang.code()))?;
+        let lang = self.lang_code(input.caret, cx);
+        let fixed = if lang == Some("en") && crate::inkpad::ready().is_some() {
+            self.inkpad_correction(input, &range, &word, cx)?
+        } else if let Some(fix) = crate::spell::Spelling::correction(cx, &word, Some(input.lang.code())) {
+            fix
+        } else if lang.is_none() && crate::inkpad::ready().is_some() {
+            self.inkpad_correction(input, &range, &word, cx)?
+        } else {
+            return None;
+        };
         let mut cs = fixed.chars();
         let first = cs.next()?;
         let text = if capital { first.to_uppercase().chain(cs).collect() } else { fixed };
         Some((crate::as_you_type::Fix { range, text }, word, capital))
+    }
+
+    /// Inkpad's correction for an English word that has just ended (autocorrect.rs): the word
+    /// with the sentence and the word before it, unless the writer taught it or undid a fix of it.
+    fn inkpad_correction(&self, input: &crate::as_you_type::Input, range: &Range<usize>, word: &str, cx: &App) -> Option<String> {
+        if crate::inkpad::is_ignored(word) || crate::spell::Spelling::learned_form(cx, word).is_some() {
+            return None;
+        }
+        let engines = crate::inkpad::ready()?;
+        let head: String = input.line.chars().take(range.start - input.line_start).collect();
+        let prev = crate::predict::context(&head).pop().unwrap_or_default();
+        let sentence_start = prose::starts_sentence(&head, input.lang);
+        engines.checker.correct(word, &prev, sentence_start, &engines.model)
+    }
+
+    /// Inkpad's Learn: the word a delimiter just ended, if the dictionary knows it, teaches the
+    /// next-word suggestions what follows what. `end` is where the word ends (English pages only).
+    fn learn_ended_word(&self, end: usize, cx: &App) {
+        let Some(engines) = crate::inkpad::ready() else { return };
+        if self.lang_code(end, cx) != Some("en") || end > self.index.len() {
+            return;
+        }
+        let line = self.index.line_of(end);
+        let upto = self.index.slice(self.index.lines[line].char_start..end);
+        let stem = upto.trim_end_matches(crate::predict::is_word);
+        let word = &upto[stem.len()..];
+        if word.is_empty() || !word.chars().all(char::is_alphabetic) || !engines.checker.known(word) {
+            return;
+        }
+        engines.model.learn(&crate::predict::context(stem), word);
+    }
+
+    /// Inkpad's grey suggestion at the end of a paragraph on an English page, offline (inkpad.rs):
+    /// the next word after a space, or the rest of the word being typed from its second letter.
+    /// Right after Tab took a suggestion, the next word follows it.
+    pub fn ghost_text(&self, cx: &App) -> Option<String> {
+        if self.mode != Mode::Page || !self.sel.is_empty() || self.marked.is_some() {
+            return None;
+        }
+        let engines = crate::inkpad::ready()?;
+        let caret = self.caret();
+        if self.lang_code(caret, cx) != Some("en") {
+            return None;
+        }
+        // Only at the end of the paragraph: a suggestion would otherwise sit over the text after it.
+        let line = self.index.line_of(caret);
+        let line_end = self.index.lines.get(line + 1).map_or(self.index.len(), |l| l.char_start - 1);
+        if !self.index.slice(caret..line_end).chars().all(char::is_whitespace) {
+            return None;
+        }
+        let line_start = self.index.lines[line].char_start;
+        let before = self.index.slice(line_start..caret).to_string();
+        let window = self.index.slice(caret.saturating_sub(20_000)..caret);
+        if prose::in_code(window) || prose::in_address(&before) {
+            return None;
+        }
+        let hinted = self.ghost_hint == Some((self.model.read(cx).version, caret));
+        let last = before.chars().last()?;
+        if last.is_whitespace() {
+            let next = engines.model.next(&crate::predict::context(&before));
+            return (!next.is_empty()).then_some(next);
+        }
+        if hinted {
+            let next = engines.model.next(&crate::predict::context(&before));
+            return (!next.is_empty()).then(|| format!(" {next}"));
+        }
+        let stem = before.trim_end_matches(crate::predict::is_word);
+        let word = &before[stem.len()..];
+        let head = stem.trim_end_matches(|c: char| "(\"'[{“‘".contains(c));
+        if word.chars().count() < 2 || !word.starts_with(char::is_alphabetic) || (!head.is_empty() && !head.ends_with(|c: char| c.is_whitespace() || c == '-')) {
+            return None;
+        }
+        let mut tail = engines.model.complete(&crate::predict::context(stem), word);
+        if word.chars().count() > 1 && word.to_uppercase() == word {
+            tail = tail.to_uppercase();
+        }
+        (!tail.is_empty()).then_some(tail)
+    }
+
+    /// Tab on a page takes the grey suggestion, as typing it would (Inkpad's Accept).
+    fn accept_ghost(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = self.ghost_text(cx) else { return };
+        self.insert(&text, cx);
+        self.ghost_hint = Some((self.model.read(cx).version, self.caret()));
     }
 
     /// Whether `word` stands as a whole word anywhere on the page but at `at`, a capital first
@@ -1830,7 +1928,7 @@ impl TextView {
     }
 
     /// Preferences as this page shows them: General's with its project's own over them (dsky-w8tl).
-    fn prefs<'a>(&self, cx: &'a App) -> std::borrow::Cow<'a, Prefs> {
+    pub(crate) fn prefs<'a>(&self, cx: &'a App) -> std::borrow::Cow<'a, Prefs> {
         self.own.on(Prefs::get(cx))
     }
 
@@ -2716,6 +2814,8 @@ impl TextView {
     fn tab(&mut self, _: &Tab, _: &mut Window, cx: &mut Context<Self>) {
         if self.mode == Mode::Field {
             cx.emit(ViewEvent::Tab);
+        } else if self.mode == Mode::Page {
+            self.accept_ghost(cx);
         }
     }
 
@@ -3470,11 +3570,6 @@ impl TextView {
         } else {
             self.scroll_y = self.scroll_y.max(px(0.));
         }
-    }
-
-    /// The page's first line, where the notes of comments on the page go, is in sight.
-    pub fn near_top(&self) -> bool {
-        self.scroll_y <= px(120.)
     }
 
     pub fn reveal(&mut self, c: usize, cx: &mut Context<Self>) {
@@ -4588,6 +4683,7 @@ impl Element for PageElement {
         let placeholder = view.placeholder.clone();
         let hint_after = view.hint_after.clone();
         let prompt = view.shows_prompt(cx);
+        let ghost = if focused && sel.is_empty() { view.ghost_text(cx) } else { None };
         let animating = view.wash_active()
             || !view.fades.is_empty()
             || view.zen_fading()
@@ -4706,7 +4802,7 @@ impl Element for PageElement {
                 }
             }
 
-            for k in comments.iter().filter(|k| !k.free) {
+            for k in comments.iter() {
                 let alpha = if comment_lit.contains(&k.id) { 0.24 } else { 0.10 };
                 for r in layout.rects(k.range.clone(), false) {
                     window.paint_quad(fill(r, ca(theme::comment(), alpha)).corner_radii(px(2.)));
@@ -4873,8 +4969,7 @@ impl Element for PageElement {
             let mut notes: Vec<(Pixels, &CommentInfo)> = comments
                 .iter()
                 .filter_map(|k| {
-                    // A comment on the page as a whole sits level with the first line.
-                    let top = if k.free { layout.point_for(0).map(|p| p.y)? } else { layout.rects(k.range.clone(), false).into_iter().next().map(|r| r.top()).or_else(|| layout.point_for(k.range.start).map(|p| p.y))? };
+                    let top = layout.rects(k.range.clone(), false).into_iter().next().map(|r| r.top()).or_else(|| layout.point_for(k.range.start).map(|p| p.y))?;
                     Some((top, k))
                 })
                 .collect();
@@ -4896,9 +4991,7 @@ impl Element for PageElement {
             if room >= px(110.) {
                 let w = room.min(px(210.));
                 let mut last_bottom = px(f32::MIN);
-                let last_free = stack.iter().rposition(|(_, _, k)| k.is_some_and(|k| k.free));
-                let n_stack = stack.len();
-                for (si, (first_top, mk, k)) in stack.into_iter().enumerate() {
+                for (first_top, mk, k) in stack {
                     if let Some(k) = k {
                         // The note being written is a field the window draws here; its room stays.
                         let lit = comment_lit.contains(&k.id);
@@ -4913,14 +5006,7 @@ impl Element for PageElement {
                         });
                         let top = first_top.max(last_bottom + px(6.));
                         let n = lines.iter().map(|l| l.wrap_boundaries().len() + 1).sum::<usize>().max(1);
-                        if k.free {
-                            // No words to rule beside it: a small ring, as in ticks.
-                            let d = px(7.);
-                            let ring = Bounds::new(point(note_x - px(12.), top + (line_h - d) / 2.), size(d, d));
-                            window.paint_quad(outline(ring, ca(theme::comment(), if lit { 1. } else { 0.6 }), BorderStyle::Solid).corner_radii(d / 2.));
-                        } else {
-                            window.paint_quad(fill(Bounds::new(point(note_x - px(9.), top + px(1.)), size(px(2.), line_h * n as f32 - px(2.))), ca(theme::comment(), if lit { 0.9 } else { 0.42 })));
-                        }
+                        window.paint_quad(fill(Bounds::new(point(note_x - px(9.), top + px(1.)), size(px(2.), line_h * n as f32 - px(2.))), ca(theme::comment(), if lit { 0.9 } else { 0.42 })));
                         let mut y = top;
                         for l in lines {
                             let rows = l.wrap_boundaries().len() + 1;
@@ -4932,16 +5018,6 @@ impl Element for PageElement {
                         let y = y.max(top + line_h);
                         comment_rects.borrow_mut().push((k.id, Bounds::from_corners(point(note_x - px(10.), top), point(note_x + w, y)), false));
                         last_bottom = y;
-                        if last_free == Some(si) && si + 1 < n_stack {
-                            // A dotted line between the comments on the page and the notes on words.
-                            let dy = y + px(5.);
-                            let mut x = note_x - px(12.);
-                            while x + px(2.) <= note_x + w {
-                                window.paint_quad(fill(Bounds::new(point(x, dy), size(px(2.), px(1.))), ca(theme::comment(), 0.28)));
-                                x += px(4.);
-                            }
-                            last_bottom = dy + px(4.);
-                        }
                         continue;
                     }
                     let Some(mk) = mk else { continue };
@@ -4970,33 +5046,13 @@ impl Element for PageElement {
                 let x0 = layout.origin.x + layout.column_width + px(14.);
                 let h = (lh * 0.66).min(px(20.));
                 let mut prev: Option<(Pixels, Pixels)> = None;
-                let free_lit = notes.iter().any(|(_, k)| k.free && comment_lit.contains(&k.id));
                 for (top, k) in &notes {
-                    let lit = comment_lit.contains(&k.id);
-                    if k.free {
-                        // Comments on the page as a whole: one small ring by the first line, for all
-                        // of them (its peek lists them; the first one's id stands for the ring).
-                        // They come first in `notes` (level with the first line, sorted stably).
-                        if notes.first().map(|(_, j)| j.id) != Some(k.id) {
-                            continue;
-                        }
-                        let lit = free_lit;
-                        let d = px(9.);
-                        let x = x0 - px(3.);
-                        prev = Some((*top, x + px(7.)));
-                        let b = Bounds::new(point(x, *top + (lh - d) / 2.), size(d, d));
-                        if lit {
-                            window.paint_quad(fill(b, ca(theme::comment(), 0.25)).corner_radii(d / 2.));
-                        }
-                        window.paint_quad(outline(b, ca(theme::comment(), if lit { 1. } else { 0.7 }), BorderStyle::Solid).corner_radii(d / 2.));
-                        comment_rects.borrow_mut().push((k.id, b, true));
-                        continue;
-                    }
                     let x = match prev {
                         Some((t, x)) if (t - *top).abs() < px(1.) => x + px(6.),
                         _ => x0,
                     };
                     prev = Some((*top, x));
+                    let lit = comment_lit.contains(&k.id);
                     let b = Bounds::new(point(x, *top + (lh - h) / 2.), size(px(2.), h));
                     window.paint_quad(fill(b, ca(theme::comment(), if lit { 1. } else { 0.6 })).corner_radii(px(1.)));
                     comment_rects.borrow_mut().push((k.id, b, true));
@@ -5072,6 +5128,11 @@ impl Element for PageElement {
                 if let Some(q) = p.and_then(|p| caret_quad(caret_shape, p, lh, m.font_size, layout.baseline_at(caret), layout.caret_w)) {
                     window.paint_quad(fill(q, c(theme::accent())));
                 }
+            }
+            if let (Some(g), Some(p)) = (ghost.as_ref(), layout.point_for(caret)) {
+                let run = TextRun { len: g.len(), font: font(m.family.clone()), color: c(theme::faint()), background_color: None, underline: None, strikethrough: None };
+                let line = window.text_system().shape_line(g.clone().into(), m.font_size, &[run], None);
+                let _ = line.paint(p, lh, TextAlign::Left, None, window, cx);
             }
         });
 

@@ -5,8 +5,7 @@
 # on Ubuntu 22.04 (.github/workflows/ci.yml, release.yml).
 #
 #   scripts/appimage.sh              # target/bundle/Dostoevsky-<version>-<x86_64|aarch64>.AppImage
-#   UPDATES=1 scripts/appimage.sh    # updating itself (updates.rs, crates/update linux.rs): the project's releases;
-#                                    # also its update information for AppImage managers, and the .zsync beside it
+#   UPDATES=1 scripts/appimage.sh    # updating itself (updates.rs, crates/update linux.rs): the project's releases
 #   FEATURES=shots UPDATES=1 scripts/appimage.sh   # more features (scripts/e2e_update_linux.sh)
 #
 # Needs GPUI's build libraries (ci.yml lists them), curl, and cargo-about for the third-party
@@ -113,26 +112,7 @@ fetch "$DICT_URL/README_en_US.txt" 168b4c01cb841f766a72f310b065c04d09cff46376c37
 cp "$WORK/dict/en_US.dic" "$WORK/dict/en_US.aff" "$APPDIR/usr/share/dostoevsky/dictionaries/"
 cp "$WORK/dict/README_en_US.txt" "$APPDIR/usr/share/doc/dostoevsky/"
 
-# A release build also tells AppImage managers (AppImageUpdate, AppManager, Gear Lever) where its
-# updates are: the project's newest GitHub release, whose .zsync for this architecture lets them
-# fetch only what changed (GitHub issue 6). appimagetool embeds the line and writes the .zsync with
-# the zsyncmake it carries; the release workflow attaches it beside the AppImage. A fork's build
-# names no one's releases, as it asks no one's feed (TECH-NOTES §14).
-UPDATE_INFO=()
-ZSYNC=
-if [ "${UPDATES:-}" = 1 ]; then
-  UPDATE_INFO=(--updateinformation "gh-releases-zsync|meroving|dostoevsky|latest|Dostoevsky-*-$ARCH.AppImage.zsync")
-  ZSYNC="$APPIMAGE.zsync"
-fi
-
-rm -f "$APPIMAGE" "$APPIMAGE.zsync" "$(basename "$APPIMAGE").zsync"
+rm -f "$APPIMAGE"
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" VERSION="$VERSION" \
-  "$WORK/tools/appimagetool" --no-appstream --runtime-file "$WORK/tools/runtime" ${UPDATE_INFO[@]+"${UPDATE_INFO[@]}"} "$APPDIR" "$APPIMAGE"
-if [ -n "$ZSYNC" ]; then
-  # zsyncmake writes into the folder it runs in; its URL is the AppImage's bare name, which resolves
-  # beside the .zsync on the release page.
-  [ -f "$ZSYNC" ] || mv "$(basename "$APPIMAGE").zsync" "$ZSYNC" 2>/dev/null || true
-  [ -f "$ZSYNC" ] || { echo "appimagetool wrote no $(basename "$ZSYNC") (is its zsyncmake missing?)" >&2; exit 1; }
-  echo "$ZSYNC"
-fi
+  "$WORK/tools/appimagetool" --no-appstream --runtime-file "$WORK/tools/runtime" "$APPDIR" "$APPIMAGE"
 echo "$APPIMAGE"

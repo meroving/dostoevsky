@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use std::sync::Arc;
 
-use snapshot::{DocTree, SnapshotError, TreeComment, TreeNote};
+use snapshot::{DocTree, SnapshotError, TreeNote};
 use tree::{Container, Cut, Node, Payload, Variant};
 pub use tree::{Batch, CommentId, CutId, GroupId, Look, Scope, Source, VariantId};
 
@@ -170,8 +170,6 @@ pub struct CommentInfo {
     pub created: Option<String>,
     /// `None` is the writer.
     pub author: Option<String>,
-    /// A comment on the page as a whole, with no words (its `range` is `0..0`).
-    pub free: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -406,8 +404,6 @@ impl Note {
 struct State {
     page: Container,
     notes: Vec<Note>,
-    /// Comments on the page as a whole: no words, so not in the tree (ADR-003 A7).
-    free: Vec<tree::Comment>,
 }
 
 struct Entry {
@@ -469,7 +465,6 @@ impl Document {
             state: State {
                 page: Container::from_text(text),
                 notes: Vec::new(),
-                free: Vec::new(),
             },
             undo: Vec::new(),
             redo: Vec::new(),
@@ -499,13 +494,8 @@ impl Document {
                 batch: n.batch.clone().map(Arc::new),
             });
         }
-        let free = tree
-            .free_comments
-            .iter()
-            .map(|c| tree::Comment { id: CommentId(b.alloc()), text: c.text.clone(), created: c.created.clone(), author: c.author.clone() })
-            .collect();
         let mut d = Self::new();
-        d.state = State { page, notes, free };
+        d.state = State { page, notes };
         d.next_id = b.next_id;
         d.settle_comments();
         d.apply_presentation();
@@ -530,12 +520,6 @@ impl Document {
                     look: n.look,
                     batch: n.batch.as_deref().cloned(),
                 })
-                .collect(),
-            free_comments: self
-                .state
-                .free
-                .iter()
-                .map(|c| TreeComment { id: nums.of(c.id), text: c.text.clone(), created: c.created.clone(), author: c.author.clone() })
                 .collect(),
         }
     }
@@ -621,7 +605,7 @@ impl Document {
             tree::Piece::Close => s.push(CLOSE),
             tree::Piece::CommentStart(c) => {
                 s.push(comment_mark(comments.len(), false));
-                comments.push(CommentInfo { id: c.id, range: 0..0, text: c.text.clone(), created: c.created.clone(), author: c.author.clone(), free: false });
+                comments.push(CommentInfo { id: c.id, range: 0..0, text: c.text.clone(), created: c.created.clone(), author: c.author.clone() });
             }
             tree::Piece::CommentEnd(id) => {
                 if let Some(k) = comments.iter().position(|c| c.id == id) {
@@ -834,50 +818,12 @@ impl Document {
         self.state.page.collect_comments(0, &mut found);
         found
             .into_iter()
-            .map(|(c, range)| CommentInfo { id: c.id, range, text: c.text.clone(), created: c.created.clone(), author: c.author.clone(), free: false })
+            .map(|(c, range)| CommentInfo { id: c.id, range, text: c.text.clone(), created: c.created.clone(), author: c.author.clone() })
             .collect()
     }
 
-    /// Comments on the page as a whole (no words under them), in the order they were written.
-    pub fn free_comments(&self) -> Vec<CommentInfo> {
-        self.state
-            .free
-            .iter()
-            .map(|c| CommentInfo { id: c.id, range: 0..0, text: c.text.clone(), created: c.created.clone(), author: c.author.clone(), free: true })
-            .collect()
-    }
-
-    /// Comments on words or on the page as a whole.
     pub fn has_comments(&self) -> bool {
-        !self.state.free.is_empty() || self.state.page.has_comments()
-    }
-
-    /// A comment on the page as a whole, after the others. `created` is RFC 3339. One undo step
-    /// with typing in it.
-    pub fn add_free_comment(&mut self, text: &str, created: Option<String>) -> CommentId {
-        let id = CommentId(self.alloc_id());
-        let comment = tree::Comment { id, text: text.to_string(), created, author: None };
-        self.last_key = None;
-        let _ = self.transact(Some(UndoKey::Comment(id)), |d| {
-            d.state.free.push(comment);
-            Ok(())
-        });
-        id
-    }
-
-    /// Changes a comment wherever it is: on the page, in a cut, or on the page as a whole.
-    fn modify_any_comment(&mut self, id: CommentId, f: &mut dyn FnMut(&mut tree::Comment)) -> bool {
-        if let Some(c) = self.state.free.iter_mut().find(|c| c.id == id) {
-            f(c);
-            return true;
-        }
-        self.state.page.modify_comment(id, f) || self.state.notes.iter_mut().any(|n| n.content.modify_comment(id, f))
-    }
-
-    fn remove_free_comment(&mut self, id: CommentId) -> bool {
-        let n = self.state.free.len();
-        self.state.free.retain(|c| c.id != id);
-        n != self.state.free.len()
+        self.state.page.has_comments()
     }
 
     /// `range` must be non-empty; the comment grows to hold a group a marker would split.
@@ -913,7 +859,7 @@ impl Document {
     pub fn set_comment_text(&mut self, id: CommentId, text: &str) -> Result<(), EditError> {
         self.transact(None, |d| {
             let mut set = |c: &mut tree::Comment| c.text = text.to_string();
-            if d.modify_any_comment(id, &mut set) {
+            if d.state.page.modify_comment(id, &mut set) || d.state.notes.iter_mut().any(|n| n.content.modify_comment(id, &mut set)) {
                 Ok(())
             } else {
                 Err(EditError::NoSuchComment)
@@ -931,7 +877,7 @@ impl Document {
         let new: String = chars[..range.start].iter().copied().chain(text.chars()).chain(chars[range.end..].iter().copied()).collect();
         self.transact(Some(UndoKey::Comment(id)), |d| {
             let mut set = |c: &mut tree::Comment| c.text = new.clone();
-            if d.modify_any_comment(id, &mut set) {
+            if d.state.page.modify_comment(id, &mut set) || d.state.notes.iter_mut().any(|n| n.content.modify_comment(id, &mut set)) {
                 Ok(())
             } else {
                 Err(EditError::NoSuchComment)
@@ -943,9 +889,6 @@ impl Document {
     pub fn finish_comment(&mut self, id: CommentId) {
         if self.comment_text(id).is_some_and(|t| t.trim().is_empty()) {
             let _ = self.transact(Some(UndoKey::Comment(id)), |d| {
-                if d.remove_free_comment(id) {
-                    return Ok(());
-                }
                 d.state.page.remove_comment(id);
                 d.state.page.prune_empty();
                 Ok(())
@@ -962,9 +905,7 @@ impl Document {
     /// The text it is on stays.
     pub fn delete_comment(&mut self, id: CommentId) -> Result<(), EditError> {
         self.transact(None, |d| {
-            if d.remove_free_comment(id) {
-                Ok(())
-            } else if d.state.page.remove_comment(id) || d.state.notes.iter_mut().any(|n| n.content.remove_comment(id)) {
+            if d.state.page.remove_comment(id) || d.state.notes.iter_mut().any(|n| n.content.remove_comment(id)) {
                 d.state.page.prune_empty();
                 Ok(())
             } else {
@@ -973,11 +914,10 @@ impl Document {
         })
     }
 
-    /// Hidden versions' comments too, and those on the page as a whole, not those in cuts. One
-    /// undo step; returns how many.
+    /// Hidden versions' comments too, not those in cuts. One undo step; returns how many.
     pub fn delete_page_comments(&mut self) -> Result<usize, EditError> {
         self.transact(None, |d| {
-            let n = d.state.page.remove_all_comments() + std::mem::take(&mut d.state.free).len();
+            let n = d.state.page.remove_all_comments();
             d.state.page.prune_empty();
             if n == 0 {
                 Err(EditError::NoSuchComment)
@@ -988,7 +928,7 @@ impl Document {
     }
 
     fn find_comment(&self, id: CommentId) -> Option<&tree::Comment> {
-        self.state.free.iter().find(|c| c.id == id).or_else(|| self.state.page.find_comment(id)).or_else(|| self.state.notes.iter().find_map(|n| n.content.find_comment(id)))
+        self.state.page.find_comment(id).or_else(|| self.state.notes.iter().find_map(|n| n.content.find_comment(id)))
     }
 
     /// After every change: each comment's markers are partners in one container with text

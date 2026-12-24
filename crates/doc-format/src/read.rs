@@ -122,7 +122,6 @@ fn parse_inner(file: &str, extra: &[ExternalCut], plant: Option<&str>, split: bo
         layer: DEFAULT_LAYER,
         stashes: Vec::new(),
         comments: Vec::new(),
-        free_comments: Vec::new(),
         plant: plant.map(String::from),
     };
     for line in &lines {
@@ -356,8 +355,6 @@ struct Reader {
     layer: bool,
     stashes: Vec<StashRecord>,
     comments: Vec<CommentRecord>,
-    /// `page-comment` records (FILE-FORMAT §4.7a), in file order.
-    free_comments: Vec<TreeComment>,
     /// Set when a chapter is read with its project cuts: stash records naming it are its own.
     plant: Option<String>,
 }
@@ -407,7 +404,6 @@ enum Detached {
 
 const GHOST_FIELDS: &[&str] = &["kind", "at", "parent", "pvariant"];
 const COMMENT_FIELDS: &[&str] = &["kind", "at", "text", "created", "author", "parent", "pvariant"];
-const PAGE_COMMENT_FIELDS: &[&str] = &["kind", "text", "created", "author"];
 const STASH_FIELDS: &[&str] = &["kind", "note", "quote", "from", "paragraph", "trace", "batch", "version", "space"];
 
 fn unknown_fields(o: &Fields, known: &[&str]) -> Fields {
@@ -489,15 +485,6 @@ impl Reader {
                     pvariant: o.get("pvariant").and_then(Value::as_u64).map(|n| n as usize),
                     raw: v.clone(),
                 });
-            }
-            "page-comment" => {
-                let s = |k: &str| o.get(k).and_then(Value::as_str).map(String::from);
-                let comment = TreeComment { id: 0, text: s("text").unwrap_or_default(), created: s("created"), author: s("author") };
-                let extra = unknown_fields(&o, PAGE_COMMENT_FIELDS);
-                if !extra.is_empty() {
-                    self.kept.page_comment_fields.insert(comment.text.clone(), extra);
-                }
-                self.free_comments.push(comment);
             }
             "stash" => {
                 let quote = o.get("quote").and_then(Value::as_str).map(String::from);
@@ -804,12 +791,10 @@ impl Reader {
         DocTree {
             page,
             notes: out_notes,
-            free_comments: std::mem::take(&mut self.free_comments),
         }
     }
 
-    /// A comment whose text is gone becomes a comment on the page, its quote kept in its text (COM-12);
-    /// in a detached group it stays there.
+    /// A comment whose text is gone is dropped with a warning; in a detached group it stays there.
     fn plant_comments(&mut self, page: &mut Vec<TreeNode>, body: &[char], blocks: &[Block], notes: &mut [TreeNote]) {
         let mut lost = 0;
         for r in std::mem::take(&mut self.comments) {
@@ -859,27 +844,10 @@ impl Reader {
             };
             if !placed {
                 lost += 1;
-                let mut c = r.comment;
-                let quote = r.at.quote.as_deref().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
-                let text = match (quote.is_empty(), c.text.trim().is_empty()) {
-                    (true, _) => c.text.clone(),
-                    (false, true) => tr!("“{text}”", text = quote),
-                    (false, false) => tr!("“{quote}” — {text}", quote = quote, text = c.text),
-                };
-                if let Some(extra) = self.kept.comment_fields.get(&c.text).cloned() {
-                    self.kept.page_comment_fields.insert(text.clone(), extra);
-                }
-                c.id = 0;
-                c.text = text;
-                self.free_comments.push(c);
             }
         }
         if lost > 0 {
-            self.warn(trn!(
-                "kept {n} comment whose text is gone as a comment on the page",
-                "kept {n} comments whose text is gone as comments on the page",
-                lost
-            ));
+            self.warn(trn!("dropped {n} comment whose text is gone", "dropped {n} comments whose text is gone", lost));
         }
     }
 

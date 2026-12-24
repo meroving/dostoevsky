@@ -97,7 +97,7 @@ fn help_shows_it_again() {
             _ => None,
         })
         .collect();
-    assert_eq!(names[..2], ["Welcome to Dostoevsky", "What's New in 1.2"]);
+    assert_eq!(names[..2], ["Welcome to Memo", "What's New in 1.2"]);
     ui.action(ShowWhatsNew);
     assert!(card(&mut ui).is_some());
 }

@@ -457,7 +457,7 @@ impl Default for Prefs {
             paragraphs: ParagraphLook::Spaced,
             smart_punctuation: true,
             fix_capitals: true,
-            correct_typos: false,
+            correct_typos: true,
             tap_shift: false,
             spell_check: SpellCheck::Always,
             caret: CaretShape::Bar,

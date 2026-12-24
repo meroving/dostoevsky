@@ -9,8 +9,6 @@ use crate::{Batch, CommentId, CutId, GroupId, Look, Scope, Source, VariantId};
 pub struct DocTree {
     pub page: Vec<TreeNode>,
     pub notes: Vec<TreeNote>,
-    /// Comments on the page as a whole, in the order written.
-    pub free_comments: Vec<TreeComment>,
 }
 
 /// A cut with no spot. `origin`: up to 24 chars of the paragraph it was stashed from. Holds no cuts.
@@ -202,9 +200,6 @@ impl DocTree {
         for n in &mut self.notes {
             strip(&mut n.content);
         }
-        for c in &mut self.free_comments {
-            c.id = 0;
-        }
     }
 
     /// Both trees should be normalized, as [`crate::Document::snapshot`] returns them.
@@ -221,7 +216,7 @@ impl DocTree {
 pub(crate) struct CommentNumbers(FxHashMap<CommentId, u64>);
 
 impl CommentNumbers {
-    pub(crate) fn of(&mut self, id: CommentId) -> u64 {
+    fn of(&mut self, id: CommentId) -> u64 {
         let n = self.0.len() as u64 + 1;
         *self.0.entry(id).or_insert(n)
     }

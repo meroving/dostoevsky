@@ -126,7 +126,7 @@ fn alt_puts_the_keys_on_the_bar() {
     assert_eq!(shown(&ui).0, Some(4), "round to Help");
     ui.keys("up");
     let help = &panels(&mut ui)[0];
-    assert_eq!(help[shown(&ui).1[0].unwrap()].label, "About Dostoevsky", "up from the top is the last row");
+    assert_eq!(help[shown(&ui).1[0].unwrap()].label, "About Memo", "up from the top is the last row");
     ui.keys("escape");
     assert_eq!(shown(&ui), (Some(4), vec![]), "Esc closes the menu, the bar keeps the keys");
     ui.keys("escape");

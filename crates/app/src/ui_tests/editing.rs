@@ -33,6 +33,7 @@ fn ed_1_return_starts_a_paragraph() {
     ui.keys("backspace");
     assert_eq!(ui.text(), "# Title\n\nOne. Two.\n");
 
+    ui.set_prefs(|p| p.correct_typos = false); // autocorrect has its own tests
     ui.caret_at(ui.find("Title").end);
     ui.keys("enter");
     ui.type_text("Lede.");
@@ -504,8 +505,9 @@ fn ed_7_correct_typos() {
     let mut ui = Ui::open("\n");
     ui.use_dictionary("she walked to the sea it rained then and came glimmerous");
     ui.caret_at(0);
+    ui.set_prefs(|p| p.correct_typos = false);
     ui.type_text("she wlked ");
-    assert_eq!(ui.text(), "She wlked \n", "off at first");
+    assert_eq!(ui.text(), "She wlked \n", "off when turned off");
 
     ui.set_prefs(|p| p.correct_typos = true);
     ui.keys("cmd-a backspace");
@@ -548,4 +550,54 @@ fn ed_7_correct_typos() {
     ui.caret_at(ui.text().chars().count() - 1);
     ui.type_text("Again glimerous ");
     assert!(ui.text().ends_with("Again glimerous \n"), "a word the text already uses is meant: {}", ui.text());
+}
+
+/// The bundled dictionary loads in the background in the app; tests wait for it so the
+/// autocorrect path runs whatever order the tests happen in.
+fn wait_for_bundled_dictionary() {
+    crate::inkpad::load_in_background();
+    for _ in 0..600 {
+        if crate::inkpad::ready().is_some() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("the bundled dictionary did not load");
+}
+
+#[test]
+fn ed_7_autocorrect_is_on_without_a_language_or_dictionary() {
+    wait_for_bundled_dictionary();
+    let mut ui = Ui::open("\n");
+    ui.caret_at(0);
+    ui.type_text("this is imporant ");
+    assert_eq!(ui.text(), "This is important \n", "corrected by default with no language set");
+}
+
+#[test]
+fn ed_7_teting_from_the_video_is_corrected_on_space() {
+    wait_for_bundled_dictionary();
+    let mut ui = Ui::open("\n");
+    ui.caret_at(0);
+    ui.type_text("Teting ");
+    assert_eq!(ui.text(), "Testing \n", "Teting becomes Testing when space is typed, with defaults");
+}
+
+
+/// The header's Autocorrect switch turns the setting on and off, and typing follows it.
+#[test]
+fn ed_6_the_header_has_an_autocorrect_button() {
+    wait_for_bundled_dictionary();
+    let mut ui = Ui::open("\n");
+    assert_eq!(ui.element("autocorrect-button").checked(), Some(true));
+    ui.click_id("autocorrect-button");
+    assert_eq!(ui.element("autocorrect-button").checked(), Some(false));
+    ui.caret_at(0);
+    ui.type_text("Teting ");
+    assert_eq!(ui.text(), "Teting \n", "off: left alone");
+    ui.click_id("autocorrect-button");
+    assert_eq!(ui.element("autocorrect-button").checked(), Some(true));
+    ui.keys("cmd-a backspace");
+    ui.type_text("Teting ");
+    assert_eq!(ui.text(), "Testing ", "on again: corrected");
 }

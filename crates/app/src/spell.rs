@@ -144,6 +144,7 @@ impl Spelling {
     }
 
     pub fn ignore(cx: &mut App, word: &str) {
+        crate::inkpad::ignore_correction(word);
         if let Some(s) = cx.try_global::<Spelling>() {
             s.speller.ignore(word);
             cx.global_mut::<Spelling>().generation += 1;

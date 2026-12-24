@@ -9,7 +9,7 @@ Dostoevsky ships in these places from the same commit and the same version numbe
 | Channel | Built by | How writers update |
 |---|---|---|
 | GitHub Release (`.dmg`, Windows `.msi`) | `scripts/bundle.sh` for the `.dmg`, or the release workflow run by hand for both (`scripts/msi.sh`, on GitHub's Windows runner) | the app updates itself: downloads in the background, installs at Restart to Update or the next quit (1.0.x: its notice, then Download) |
-| GitHub Release (Linux `.AppImage`, x86_64 and aarch64) | the release workflow (`UPDATES=1 scripts/appimage.sh`, on GitHub's Ubuntu 22.04 runners) | the AppImage updates itself where its folder is writable, from 1.3.1 (1.3.0's: download once more); AppImage managers update it from the `.zsync` beside it (from the release after 1.3.1) |
+| GitHub Release (Linux `.AppImage`, x86_64 and aarch64) | the release workflow (`UPDATES=1 scripts/appimage.sh`, on GitHub's Ubuntu 22.04 runners) | the AppImage updates itself where its folder is writable, from 1.3.1 (1.3.0's: download once more) |
 | Homebrew (`meroving/tap`) | `scripts/cask.sh` from that `.dmg` | the app updates itself (the cask says `auto_updates true`) |
 | Mac App Store | the maintainers' sandboxed build, uploaded to App Store Connect | the App Store |
 
@@ -33,21 +33,18 @@ versions. Its build fails if the update URL turns up in the binary.
    commits are added. Squashing `main` again keeps the count where it was: raise the base number in
    the bundle scripts first, or App Store Connect rejects the upload as a build it already has.
 2. **App Store.** Build the sandboxed `.pkg` from that commit, upload it and submit it for review
-   (release by hand, not on approval), then go on with step 3 without waiting: App Review takes days,
-   and the other channels ship first. While the App Store has an older version, the landing page leads
-   with the `.dmg` (`MAC_DOWNLOAD=dmg` in `internal/scripts/build_site.sh`). Once it's approved, release
-   it in App Store Connect, set `MAC_DOWNLOAD` back to `store` and deploy the site again. If review
-   rejects the build, fix it and resubmit.
-3. **GitHub Release.** Tag `vX.Y.Z` on the same commit and push the tag, build the `.dmg` (§4), then
+   (release by hand, not on approval). **Everything below waits for App Review's approval:** no tag
+   push, GitHub release, cask or `version.json` before it, so the App Store's writers are never a
+   version behind the others. Once it's approved, release it in App Store Connect and go on with
+   step 3 the same day. If review rejects the build, fix it and resubmit; the other channels keep waiting.
+3. **GitHub Release** (after App Review's approval). Tag `vX.Y.Z` on the same commit and push the tag, build the `.dmg` (§4), then
    `gh release create vX.Y.Z target/bundle/Dostoevsky-X.Y.Z.dmg --verify-tag --title "Dostoevsky X.Y.Z"`.
    Or run the release workflow on the tag (Actions → Release → Run workflow): it builds, signs,
    notarizes and drafts the release; look it over and publish. Either way the Windows `.msi`
    and the Linux AppImages come from the workflow: after a `.dmg` by hand, run it with *No .dmg*
    (`gh workflow run release.yml -f tag=vX.Y.Z -f no_dmg=true`), and it adds the `.msi` and both
-   AppImages, each with its `.zsync`, to the release that's there. Until they're attached, AppImage
-   managers asking for the latest release find no `.zsync`, so publish and run it close together.
-   The `.msi` isn't signed yet, so Windows warns about an unknown publisher until there's a
-   code-signing certificate.
+   AppImages to the release that's there. The `.msi` isn't signed yet, so Windows warns about an unknown
+   publisher until there's a code-signing certificate.
 4. **Homebrew.** Update the tap's cask (§5).
 5. **The update, last.** Build and deploy the landing page (§5) on the Mac that holds the release
    key: `build_site.sh` downloads the release's `.dmg`, `.msi` and AppImages, signs them, and writes

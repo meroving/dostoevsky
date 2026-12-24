@@ -119,7 +119,6 @@ actions!(
         NextMark,
         PrevMark,
         AddComment,
-        AddPageComment,
         DeleteComment,
         DeleteAllComments,
     ]
@@ -406,7 +405,6 @@ fn mac_bindings() -> Vec<(&'static str, Option<&'static str>, Box<dyn Action>)> 
         ("enter", Some("Export"), Box::new(Confirm) as Box<dyn Action>),
         ("cmd-shift-k", None, Box::new(ShowShortcuts) as Box<dyn Action>),
         ("alt-cmd-m", None, Box::new(AddComment) as Box<dyn Action>),
-        ("shift-alt-cmd-m", None, Box::new(AddPageComment) as Box<dyn Action>),
         ("cmd-backspace", Some("TextView && Comment"), Box::new(DeleteComment) as Box<dyn Action>),
         // While the alternatives panel is open these win over the text's ⌥↑ / ⌥↓.
         ("alt-up", Some("Workspace && sidebar"), Box::new(SidebarPrevGroup) as Box<dyn Action>),
@@ -536,7 +534,6 @@ pub fn shortcut_groups() -> Vec<ShortcutGroup> {
             tr!("Comments"),
             vec![
                 (tr!("Add Comment"), Box::new(AddComment) as Box<dyn Action>),
-                (tr!("Add Comment to the Page"), Box::new(AddPageComment)),
                 (tr!("Delete Comment"), Box::new(DeleteComment)),
             ],
         ),
@@ -837,7 +834,6 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
             MenuItem::action(tr!("Use the Selected Cut"), InsertOverflowNote),
             MenuItem::separator(),
             MenuItem::action(tr!("Add Comment"), AddComment),
-            MenuItem::action(tr!("Add Comment to the Page"), AddPageComment),
             MenuItem::action(tr!("Delete All Comments on This Page…"), DeleteAllComments),
         ];
         if cfg!(target_os = "macos") {
@@ -846,7 +842,7 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
         items
     };
     let help_items = vec![
-        MenuItem::action(tr!("Welcome to Dostoevsky"), ShowWelcome),
+        MenuItem::action(tr!("Welcome to Memo"), ShowWelcome),
     ]
     .into_iter()
     .chain(crate::whats_new::current().map(|note| MenuItem::action(note.menu_label(), ShowWhatsNew)))
@@ -854,7 +850,7 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
         MenuItem::separator(),
         MenuItem::action(tr!("Keyboard Shortcuts"), ShowShortcuts),
         MenuItem::separator(),
-        MenuItem::action(tr!("Dostoevsky Support"), ShowSupport),
+        MenuItem::action(tr!("Memo Support"), ShowSupport),
     ])
     .collect::<Vec<_>>();
     let titles = menu_titles();
@@ -874,7 +870,7 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
         help_items.push(MenuItem::separator());
         #[cfg(feature = "updates")]
         help_items.push(crate::updates::menu_item());
-        help_items.push(MenuItem::action(tr!("About Dostoevsky"), About));
+        help_items.push(MenuItem::action(tr!("About Memo"), About));
         return vec![
             Menu::new(file).items(file_items),
             Menu::new(edit).items(edit_items),
@@ -884,7 +880,7 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
         ];
     }
     let [app, file, edit, alternatives, view, window, help] = titles[..] else { unreachable!("seven menus on the Mac") };
-    let mut app_items = vec![MenuItem::action(tr!("About Dostoevsky"), About)];
+    let mut app_items = vec![MenuItem::action(tr!("About Memo"), About)];
     #[cfg(feature = "updates")]
     app_items.push(crate::updates::menu_item());
     app_items.push(MenuItem::separator());
@@ -895,7 +891,7 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
             MenuItem::separator(),
             MenuItem::os_submenu(tr!("Services"), SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action(tr!("Hide Dostoevsky"), Hide),
+            MenuItem::action(tr!("Hide Memo"), Hide),
             MenuItem::action(tr!("Hide Others"), HideOthers),
             MenuItem::action(tr!("Show All"), ShowAll),
             MenuItem::separator(),
@@ -917,7 +913,7 @@ pub fn menus(recent: &[std::path::PathBuf], prefs: &Prefs, project: Option<crate
 /// The menus' names, in the bar's order: the Mac's app menu and Window menu are its own.
 pub fn menu_titles() -> Vec<&'static str> {
     if cfg!(target_os = "macos") {
-        vec!["Dostoevsky", tr!("File"), tr!("Edit"), tr!("Alternatives"), tr!("View"), tr!("Window"), tr!("Help")]
+        vec!["Memo", tr!("File"), tr!("Edit"), tr!("Alternatives"), tr!("View"), tr!("Window"), tr!("Help")]
     } else {
         vec![tr!("File"), tr!("Edit"), tr!("Alternatives"), tr!("View"), tr!("Help")]
     }

@@ -66,7 +66,7 @@ pub fn show(cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some(tr!("About Dostoevsky").into()),
+            title: Some(tr!("About Memo").into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(12.), px(12.))),
         }),
@@ -168,7 +168,7 @@ impl About {
             .items_center()
             .px(px(24.))
             .child(img("icon.png").size(px(104.)).mb(px(6.)))
-            .child(div().font_family(theme::hand()).text_size(theme::hand_px(38.)).line_height(px(40.)).mb(px(14.)).text_color(c(theme::text())).child("Dostoevsky"))
+            .child(div().font_family(theme::hand()).text_size(theme::hand_px(38.)).line_height(px(40.)).mb(px(14.)).text_color(c(theme::text())).child("Memo"))
             .child(version)
             .child(links)
             .child(thanks)
@@ -367,7 +367,7 @@ fn os_release_name(text: &str) -> Option<String> {
 
 /// In English, not translated: it is for whoever reads the bug report.
 pub fn version_details() -> String {
-    format!("Dostoevsky {}, {}, {}", version_label(), channel(), system_and_chip())
+    format!("Memo {}, {}, {}", version_label(), channel(), system_and_chip())
 }
 
 fn licences_file() -> Option<PathBuf> {
@@ -391,7 +391,7 @@ mod tests {
         assert_eq!(version_label(), format!("{} (dev)", env!("CARGO_PKG_VERSION")));
         let d = version_details();
         let system = if cfg!(target_os = "macos") { "macOS " } else { "" };
-        assert!(d.starts_with(&format!("Dostoevsky {} (dev), dev, {system}", env!("CARGO_PKG_VERSION"))), "{d}");
+        assert!(d.starts_with(&format!("Memo {} (dev), dev, {system}", env!("CARGO_PKG_VERSION"))), "{d}");
         assert!(cfg!(target_os = "macos") || !d.contains("macOS"), "{d}");
     }
 
