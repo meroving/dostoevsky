@@ -217,7 +217,7 @@ PRD §6.5b's **comments** are notes about the text; the model is in ADR-003. The
 | `author` | string | – | Who wrote it, for a comment from another app (a Word import). No field: the writer. |
 
 *(impl)* Details:
-- **Finding it again** works as for an `alt` record (§5 steps 1–4) with `quote` as the text: exact place, same block, whole document, then fuzzy within ±2 blocks. The markers go around what was found. A comment whose quote can't be found is dropped with a warning. One inside a group that is detached stays in that group's records and comes back with it.
+- **Finding it again** works as for an `alt` record (§5 steps 1–4) with `quote` as the text: exact place, same block, whole document, then fuzzy within ±2 blocks. The markers go around what was found. A comment whose quote can't be found becomes a comment on the page (§4.7a) with a warning, its quote kept at the start of its text (`“more like a cupboard” — Cupboard or closet?`, the quotation marks the UI language's), after the comments already on the page; the next save writes it as a `page-comment` record. One inside a group that is detached stays in that group's records and comes back with it.
 - **Order.** Comments are placed after groups and before cuts, so a cut's comments (records with `at.note`) go back to the page with it. A cut at exactly a comment's edge is outside the comment (ADR-003 A2).
 - **A project's cuts file** carries a chapter's cut with its comment records, as it carries its groups (§3a).
 - **Ids are not saved.** Records follow the sort order of §4, by their anchor.

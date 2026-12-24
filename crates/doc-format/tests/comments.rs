@@ -56,8 +56,46 @@ fn comments_follow_outside_edits() {
     assert_eq!(on_page(&reload(&edited).doc)[0].0, "more like a cuboard");
     let gone = f.replacen("His garret was more like a cupboard than a room.", "Gone.", 1);
     let l = reload(&gone);
-    assert!(l.doc.comments().is_empty());
+    assert!(l.doc.comments().iter().all(|c| c.free));
     assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
+}
+
+/// COM-12, COM-16
+#[test]
+fn a_comment_whose_words_are_gone_stays_as_a_comment_on_the_page() {
+    let mut d = Document::from_text(PAGE);
+    d.add_comment(at(&d, "more like a cupboard"), "Cupboard or closet?", Some("2026-11-12T10:00:00Z".into())).unwrap();
+    d.add_comment(at(&d, "avoided his landlady"), "", None).unwrap();
+    d.add_free_comment("Too long", None);
+    let f = save(&d).replacen("He had avoided his landlady. His garret was more like a cupboard than a room.", "Gone.", 1);
+    let l = reload(&f);
+    assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
+    // After those already on the page, in the order their words were.
+    let page: Vec<_> = l.doc.free_comments().into_iter().map(|c| (c.text, c.created)).collect();
+    assert_eq!(
+        page,
+        vec![
+            ("Too long".into(), None),
+            ("“avoided his landlady”".into(), None),
+            ("“more like a cupboard” — Cupboard or closet?".into(), Some("2026-11-12T10:00:00Z".into())),
+        ]
+    );
+    assert!(l.doc.comments().iter().all(|c| c.free));
+    let again = l.serialize();
+    assert_eq!(again.matches("\"kind\":\"page-comment\"").count(), 3, "{again}");
+    assert!(!again.contains("\"kind\":\"comment\""), "{again}");
+}
+
+/// COM-12: a comment whose words left a note goes to the page as well.
+#[test]
+fn a_comment_whose_words_left_its_note_stays_on_the_page() {
+    let mut d = Document::from_text(PAGE);
+    d.add_comment(at(&d, "more like a cupboard"), "?", None).unwrap();
+    let f = save(&d);
+    let line = f.lines().find(|l| l.contains("\"kind\":\"comment\"")).unwrap();
+    let in_note = line.replacen("\"block\":1,", "\"note\":7,", 1);
+    let l = reload(&f.replacen(line, &in_note, 1));
+    assert_eq!(l.doc.free_comments().into_iter().map(|c| c.text).collect::<Vec<_>>(), vec!["“more like a cupboard” — ?".to_string()]);
 }
 
 /// COM-8, COM-12

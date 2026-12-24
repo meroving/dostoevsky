@@ -1271,10 +1271,6 @@
   "Show in Comments": "Mostrar en Comentarios",
   "There are no comments on this page": "No hay comentarios en esta página",
   "Your comment": "Tu comentario",
-  "dropped {n} comment whose text is gone": [
-    "se descartó {n} comentario cuyo texto ya no está",
-    "se descartaron {n} comentarios cuyo texto ya no está"
-  ],
   "{n} comment": [
     "{n} comentario",
     "{n} comentarios"
@@ -1479,5 +1475,10 @@
     "Fijar en {n} lugar",
     "Fijar en {n} lugares"
   ],
-  "page#a comment's chip": "página"
+  "page#a comment's chip": "página",
+  "kept {n} comment whose text is gone as a comment on the page": [
+    "se conservó {n} comentario cuyo texto ya no está como comentario de la página",
+    "se conservaron {n} comentarios cuyo texto ya no está como comentarios de la página"
+  ],
+  "“{quote}” — {text}": "«{quote}» — {text}"
 }

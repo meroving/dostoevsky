@@ -1271,10 +1271,6 @@
   "Show in Comments": "In Kommentaren zeigen",
   "There are no comments on this page": "Auf dieser Seite gibt es keine Kommentare",
   "Your comment": "Ihr Kommentar",
-  "dropped {n} comment whose text is gone": [
-    "{n} Kommentar ohne seinen Text verworfen",
-    "{n} Kommentare ohne ihren Text verworfen"
-  ],
   "{n} comment": [
     "{n} Kommentar",
     "{n} Kommentare"
@@ -1479,5 +1475,10 @@
     "An {n} Stelle festlegen auf",
     "An {n} Stellen festlegen auf"
   ],
-  "page#a comment's chip": "Seite"
+  "page#a comment's chip": "Seite",
+  "kept {n} comment whose text is gone as a comment on the page": [
+    "{n} Kommentar ohne seinen Text als Kommentar zur Seite behalten",
+    "{n} Kommentare ohne ihren Text als Kommentare zur Seite behalten"
+  ],
+  "“{quote}” — {text}": "„{quote}“ — {text}"
 }

@@ -1271,10 +1271,6 @@
   "Show in Comments": "Mostrar em Comentários",
   "There are no comments on this page": "Não há comentários nesta página",
   "Your comment": "Seu comentário",
-  "dropped {n} comment whose text is gone": [
-    "{n} comentário descartado, o texto sumiu",
-    "{n} comentários descartados, o texto sumiu"
-  ],
   "{n} comment": [
     "{n} comentário",
     "{n} comentários"
@@ -1479,5 +1475,10 @@
     "Adotar em {n} lugar",
     "Adotar em {n} lugares"
   ],
-  "page#a comment's chip": "página"
+  "page#a comment's chip": "página",
+  "kept {n} comment whose text is gone as a comment on the page": [
+    "{n} comentário cujo texto sumiu mantido como comentário na página",
+    "{n} comentários cujo texto sumiu mantidos como comentários na página"
+  ],
+  "“{quote}” — {text}": "“{quote}” — {text}"
 }

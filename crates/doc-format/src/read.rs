@@ -808,7 +808,8 @@ impl Reader {
         }
     }
 
-    /// A comment whose text is gone is dropped with a warning; in a detached group it stays there.
+    /// A comment whose text is gone becomes a comment on the page, its quote kept in its text (COM-12);
+    /// in a detached group it stays there.
     fn plant_comments(&mut self, page: &mut Vec<TreeNode>, body: &[char], blocks: &[Block], notes: &mut [TreeNote]) {
         let mut lost = 0;
         for r in std::mem::take(&mut self.comments) {
@@ -858,10 +859,27 @@ impl Reader {
             };
             if !placed {
                 lost += 1;
+                let mut c = r.comment;
+                let quote = r.at.quote.as_deref().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+                let text = match (quote.is_empty(), c.text.trim().is_empty()) {
+                    (true, _) => c.text.clone(),
+                    (false, true) => tr!("“{text}”", text = quote),
+                    (false, false) => tr!("“{quote}” — {text}", quote = quote, text = c.text),
+                };
+                if let Some(extra) = self.kept.comment_fields.get(&c.text).cloned() {
+                    self.kept.page_comment_fields.insert(text.clone(), extra);
+                }
+                c.id = 0;
+                c.text = text;
+                self.free_comments.push(c);
             }
         }
         if lost > 0 {
-            self.warn(trn!("dropped {n} comment whose text is gone", "dropped {n} comments whose text is gone", lost));
+            self.warn(trn!(
+                "kept {n} comment whose text is gone as a comment on the page",
+                "kept {n} comments whose text is gone as comments on the page",
+                lost
+            ));
         }
     }
 
