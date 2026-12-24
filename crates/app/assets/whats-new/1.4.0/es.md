@@ -1,0 +1,5 @@
+- Un comentario puede tratar de toda la página: + nuevo comentario en la pestaña Comentarios, o Edición → Añadir comentario a la página.
+- Corregir errores encuentra palabras, comillas o rayas escritas de dos maneras en todo el libro y las iguala todas de una vez.
+- Elección de palabras marca también expresiones que dicen dos veces lo mismo, como «subir arriba».
+- Las listas numeradas se renumeran al añadir o quitar elementos, y - empieza un elemento; escribe -- para la raya de diálogo.
+- Buscar responde al instante incluso en un diario de años, y escribir en él sigue siendo ágil.

@@ -1,0 +1,5 @@
+- Un commento può riguardare tutta la pagina: + nuovo commento nella scheda Commenti, o Modifica → Aggiungi commento alla pagina.
+- Correggi gli errori trova parole, virgolette o trattini scritti in due modi in tutto il libro e li uniforma tutti in una volta.
+- Scelta delle parole segnala anche le espressioni che dicono due volte la stessa cosa, come «salire su».
+- Gli elenchi numerati si rinumerano quando le voci vanno e vengono, e - inizia una voce; scrivi -- per il trattino del dialogo.
+- Trova risponde subito anche in un diario tenuto per anni, e scriverci resta scorrevole.

@@ -1,0 +1,5 @@
+- Un commentaire peut porter sur toute la page : + nouveau commentaire dans l’onglet Commentaires, ou Édition → Ajouter un commentaire à la page.
+- Corriger les fautes repère un mot, des guillemets ou un tiret écrits de deux façons dans tout le livre et les harmonise d’un coup.
+- Choix des mots signale aussi les tournures qui disent deux fois la même chose, comme « monter en haut ».
+- Les listes numérotées se renumérotent quand des éléments vont et viennent, et - ouvre un élément ; tapez -- pour le tiret de dialogue.
+- Rechercher répond aussitôt, même dans un journal tenu depuis des années, et la frappe y reste fluide.

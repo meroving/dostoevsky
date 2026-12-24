@@ -1,0 +1,5 @@
+- Ein Kommentar kann der ganzen Seite gelten: + neuer Kommentar im Tab Kommentare oder Bearbeiten → Kommentar zur Seite hinzufügen.
+- Fehler korrigieren findet Wörter, Anführungszeichen und Striche, die im Buch zweierlei geschrieben sind, und gleicht alle Stellen auf einmal an.
+- Wortwahl markiert jetzt auch Wendungen, die dasselbe zweimal sagen, etwa „nochmals wiederholen“.
+- Nummerierte Listen zählen weiter, wenn Punkte dazukommen oder wegfallen, und - beginnt einen Listenpunkt; -- ergibt den Gedankenstrich.
+- Suchen antwortet sofort, selbst in einem jahrelang geführten Tagebuch, und das Tippen darin bleibt flott.

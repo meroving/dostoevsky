@@ -1,0 +1,5 @@
+- A comment can be about the whole page: + new comment in the Comments tab, or Edit → Add Comment to the Page.
+- Fix mistakes finds a word, quote or dash written two ways across the book and settles every place at once.
+- Word choice also marks phrases that say the same thing twice, such as "return back".
+- Numbered lists count on as items come and go, and - starts a list item; type -- for a dialogue dash.
+- Find answers at once even in a journal kept for years, and typing there stays quick.

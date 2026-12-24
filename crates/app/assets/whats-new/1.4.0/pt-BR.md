@@ -1,0 +1,5 @@
+- Um comentário pode tratar da página inteira: + novo comentário na aba Comentários, ou Editar → Adicionar comentário à página.
+- Corrigir erros encontra palavras, aspas ou travessões escritos de dois jeitos no livro todo e acerta todos os lugares de uma vez.
+- Escolha de palavras também marca expressões que dizem a mesma coisa duas vezes, como “subir para cima”.
+- Listas numeradas se renumeram quando itens entram e saem, e - começa um item; digite -- para o travessão de diálogo.
+- Buscar responde na hora mesmo num diário de anos, e digitar nele continua ágil.
